@@ -25,6 +25,7 @@
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
   .card .co { font-weight:600; }
   .card .role { color:var(--muted); font-size:14px; }
+  .card .kind { display:inline-block; margin-top:6px; font-size:12px; padding:2px 8px; border-radius:10px; background:#eef2ff; color:#3730a3; }
   .meta { font-size:13px; margin:6px 0; }
   .tag { display:inline-block; font-size:12px; font-weight:600; padding:1px 8px; border-radius:99px; }
   .apply .tag { color:var(--apply); background:var(--apply-bg); }
@@ -36,6 +37,7 @@
   aside .item { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
   aside .kind { font-size:12px; color:var(--muted); }
   aside .btns { margin-top:8px; display:flex; gap:8px; }
+  aside textarea { width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:8px; border:1px solid #d1d5db; border-radius:8px; }
   .empty { color:var(--muted); font-size:14px; }
   #status { font-size:14px; color:var(--muted); }
   pre { white-space:pre-wrap; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; font-size:13px; }
@@ -58,12 +60,16 @@
     <div class="col"><h2>Skipped</h2><div id="skip"></div></div>
   </section>
   <aside>
+    <h2>Paste a notice</h2>
+    <textarea id="pasteBox" rows="6" placeholder="Copy a notice from Haveloc, college mail or WhatsApp (title first) and paste it here"></textarea>
+    <div class="btns"><button id="pasteBtn" class="primary">Check this notice</button></div>
     <h2>Waiting for your approval</h2>
     <div id="pending"></div>
     <div id="notes"></div>
   </aside>
 </main>
 <script>
+const KINDS = {registration_step: "Next step for a drive", competition: "Competition", event: "Event / talk", general: "Information"};
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api = async (path, opts) => {
   const r = await fetch(path, opts);
@@ -89,7 +95,8 @@ async function loadBoard() {
     document.getElementById(v).innerHTML = list.length ? list.map(d => `
       <div class="card ${v}">
         <div class="co">${esc(d.company || d.notice_id)}</div>
-        <div class="role">${esc(d.role || "role not stated")}</div>
+        <div class="role">${esc(d.role || (d.kind && d.kind !== "new_opportunity" ? d.title : "role not stated") || "")}</div>
+        ${d.kind && d.kind !== "new_opportunity" ? `<span class="kind">${esc(KINDS[d.kind] || d.kind)}</span>` : ""}
         <div class="meta"><span class="tag">${esc(pay(d))}</span>
           ${d.apply_by ? ` · apply by <b>${esc(when(d.apply_by))}</b>` : ""}</div>
         <ul class="why">
@@ -144,6 +151,19 @@ async function run(source) {
   buttons.forEach(b => b.disabled = false);
   loadBoard(); loadPending();
 }
+document.getElementById("pasteBtn").onclick = async () => {
+  const box = document.getElementById("pasteBox");
+  if (!box.value.trim()) return;
+  alertStatus("Reading the notice…");
+  try {
+    const r = await api("/api/paste", {method: "POST", headers: {"Content-Type": "application/json"},
+                                       body: JSON.stringify({text: box.value})});
+    const d = r.decision;
+    alertStatus(`${d.company || "Notice"}: ${d.verdict.replace("_", " ")} – ${d.reasons[0] || ""}`);
+    box.value = "";
+  } catch (err) { alertStatus(err.message); }
+  loadBoard(); loadPending();
+};
 document.getElementById("runSamples").onclick = () => run("samples");
 document.getElementById("runGmail").onclick = () => run("gmail");
 
