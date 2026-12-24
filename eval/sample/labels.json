@@ -1,0 +1,7 @@
+{
+ "s1": {"kind": "registration_step", "company": "Acme Robotics", "apply_by": "2026-10-04", "ctc_lpa": null, "stipend": null, "batches": [], "link": true},
+ "s2": {"kind": "new_opportunity", "company": "Lumen Labs", "apply_by": "2026-11-20", "ctc_lpa": null, "stipend": 45000, "batches": [2027], "link": true},
+ "s3": {"kind": "competition", "company": "Quasar", "apply_by": "2026-09-25", "ctc_lpa": null, "stipend": null, "batches": [], "link": true},
+ "s4": {"kind": "event", "company": "Nova Systems", "apply_by": null, "ctc_lpa": null, "stipend": null, "batches": [], "link": false},
+ "s5": {"kind": "general", "company": "Orion", "apply_by": null, "ctc_lpa": null, "stipend": null, "batches": [], "link": false}
+}
