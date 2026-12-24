@@ -51,3 +51,22 @@ def test_gmail_without_settings_gives_clear_error(client, monkeypatch):
     monkeypatch.delenv("GMAIL_USER", raising=False)
     r = client.post("/api/run", json={"source": "gmail"})
     assert r.status_code == 400 and "GMAIL_USER" in r.json()["detail"]
+
+
+def test_paste_a_notice(tmp_path):
+    from fastapi.testclient import TestClient
+    from spa.web import create_app
+    from spa.models import StudentProfile
+    profile = StudentProfile(name="T", register_no="R", email="t@x", batch=2027, branch="CSE",
+                             cgpa=8.8, pct_10th=88, pct_12th=67)
+    from spa.rules import DEFAULT_POLICY
+    c = TestClient(create_app(profile, DEFAULT_POLICY, tmp_path / "out", tmp_path, use_llm=False))
+    text = ("ACME - COMPANY REGISTRATION RQD\nYOU HAVE APPLIED AND ELIGIBLE FOR THE ACME COMPANY.\n"
+            "LINK : https://example.com/acme\nDEADLINE TO REGISTER : 09:00 AM - 04.10.2099")
+    r = c.post("/api/paste", json={"text": text, "posted": "01/10/2099"})
+    assert r.status_code == 200
+    d = r.json()["decision"]
+    assert d["kind"] == "registration_step" and d["verdict"] == "apply" and d["company"] == "ACME"
+    assert r.json()["new_pending"] == 1
+    assert c.post("/api/paste", json={"text": "hi"}).status_code == 400
+    assert any(x["notice_id"].startswith("pasted_") for x in c.get("/api/decisions").json())
