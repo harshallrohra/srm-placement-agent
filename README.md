@@ -62,6 +62,18 @@ pytest -q
 
 Outputs go to `out/`: `digest.txt`, `calendar/*.ics`, `pending_approvals.json`, `audit.jsonl`.
 
+### Dashboard
+
+```bash
+python -m spa web --profile profile.yaml      # then open http://127.0.0.1:8000
+```
+
+Three columns (Apply / Needs your call / Skipped) with the reason for every verdict, Approve and Reject
+buttons for queued actions, "Check Gmail now", and your 2X-rule limit at the top. It runs only on your own
+computer (127.0.0.1) and uses the same agent and approval queue as the command line.
+
+![Dashboard](docs/dashboard.png)
+
 ### Real mail, Telegram and approvals
 
 ```bash
@@ -93,7 +105,8 @@ The placement rules live in `policy.example.yaml`, so another college can plug i
 - [x] Google Calendar links and Telegram daily summary
 - [x] Approve or reject queued actions from the command line
 - [x] Resume notes per job (matched skills vs gaps); form opened for the student after approval
-- [ ] Run on a schedule (cron / launchd) and a small web page for approvals
+- [x] Web dashboard (FastAPI + one HTML page) with approve/reject buttons
+- [ ] Run on a schedule (cron / launchd)
 - [ ] Full resume tailoring (reordered PDF per job)
 - [ ] Shortlist checking in attached Excel files
 - [ ] Evaluation set of real (anonymised) notices to measure extraction accuracy
