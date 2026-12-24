@@ -1,1 +1,153 @@
 <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRM Placement Agent</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#667085; --line:#e4e7ec;
+          --apply:#067647; --apply-bg:#ecfdf3; --ask:#b54708; --ask-bg:#fffaeb; --skip:#475467; --skip-bg:#f2f4f7;
+          --accent:#1849a9; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:16px 28px;
+           display:flex; align-items:center; gap:24px; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  .profile { color:var(--muted); font-size:14px; }
+  .profile b { color:var(--ink); }
+  .spacer { flex:1; }
+  button { font:inherit; border:1px solid var(--line); background:var(--card); border-radius:8px; padding:7px 14px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:wait; }
+  main { padding:24px 28px; display:grid; grid-template-columns: 2fr 1fr; gap:24px; max-width:1400px; margin:auto; }
+  .board { display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; }
+  .col h2, aside h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+  .card .co { font-weight:600; }
+  .card .role { color:var(--muted); font-size:14px; }
+  .meta { font-size:13px; margin:6px 0; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:1px 8px; border-radius:99px; }
+  .apply .tag { color:var(--apply); background:var(--apply-bg); }
+  .ask_student .tag { color:var(--ask); background:var(--ask-bg); }
+  .skip .tag { color:var(--skip); background:var(--skip-bg); }
+  ul.why { margin:6px 0 0; padding-left:18px; font-size:13px; }
+  ul.why li.note { color:var(--ask); }
+  a { color:var(--accent); }
+  aside .item { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
+  aside .kind { font-size:12px; color:var(--muted); }
+  aside .btns { margin-top:8px; display:flex; gap:8px; }
+  .empty { color:var(--muted); font-size:14px; }
+  #status { font-size:14px; color:var(--muted); }
+  pre { white-space:pre-wrap; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; font-size:13px; }
+  @media (max-width: 1000px) { main { grid-template-columns:1fr; } .board { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>SRM Placement Agent</h1>
+  <div class="profile" id="profile">Loading profile…</div>
+  <div class="spacer"></div>
+  <span id="status"></span>
+  <button id="runSamples">Run on sample notices</button>
+  <button class="primary" id="runGmail">Check Gmail now</button>
+</header>
+<main>
+  <section class="board">
+    <div class="col"><h2>Apply</h2><div id="apply"></div></div>
+    <div class="col"><h2>Needs your call</h2><div id="ask_student"></div></div>
+    <div class="col"><h2>Skipped</h2><div id="skip"></div></div>
+  </section>
+  <aside>
+    <h2>Waiting for your approval</h2>
+    <div id="pending"></div>
+    <div id="notes"></div>
+  </aside>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = async (path, opts) => {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || r.statusText);
+  return body;
+};
+const pay = d => d.ctc_lpa ? `${d.ctc_lpa} LPA` : d.stipend_per_month ? `₹${d.stipend_per_month.toLocaleString("en-IN")}/month` : "pay not stated";
+const when = iso => iso ? new Date(iso).toLocaleString("en-IN", {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"}) : null;
+
+async function loadProfile() {
+  const p = await api("/api/profile");
+  const floor = p.floor_lpa ? ` · <b>2X limit:</b> drives ≥ ${p.floor_lpa} LPA` : "";
+  document.getElementById("profile").innerHTML =
+    `<b>${esc(p.name)}</b> · ${esc(p.branch)} ${p.batch} · CGPA <b>${p.cgpa}</b> · 10th ${p.pct_10th}% · 12th ${p.pct_12th}%${floor}`;
+}
+
+async function loadBoard() {
+  const items = await api("/api/decisions");
+  for (const v of ["apply", "ask_student", "skip"]) {
+    const list = items.filter(d => d.verdict === v)
+      .sort((a, b) => (a.apply_by || "9999").localeCompare(b.apply_by || "9999"));
+    document.getElementById(v).innerHTML = list.length ? list.map(d => `
+      <div class="card ${v}">
+        <div class="co">${esc(d.company || d.notice_id)}</div>
+        <div class="role">${esc(d.role || "role not stated")}</div>
+        <div class="meta"><span class="tag">${esc(pay(d))}</span>
+          ${d.apply_by ? ` · apply by <b>${esc(when(d.apply_by))}</b>` : ""}</div>
+        <ul class="why">
+          ${d.reasons.map(r => `<li>${esc(r)}</li>`).join("")}
+          ${d.warnings.map(w => `<li class="note">${esc(w)}</li>`).join("")}
+        </ul>
+        ${d.gcal ? `<div class="meta"><a href="${esc(d.gcal)}" target="_blank" rel="noopener">Add deadline to Google Calendar</a></div>` : ""}
+      </div>`).join("") : `<div class="empty">Nothing here.</div>`;
+  }
+}
+
+async function loadPending() {
+  const items = await api("/api/pending");
+  document.getElementById("pending").innerHTML = items.length ? items.map(i => `
+    <div class="item">
+      <div class="kind">${i.kind === "fill_form" ? "Registration form" : "Resume for this job"}</div>
+      <div>${esc(i.summary)}</div>
+      <div class="btns">
+        <button class="primary" data-approve="${esc(i.id)}" data-url="${esc(i.payload?.url || "")}">Approve</button>
+        <button data-reject="${esc(i.id)}">Reject</button>
+      </div>
+    </div>`).join("") : `<div class="empty">Nothing waiting.</div>`;
+}
+
+document.getElementById("pending").addEventListener("click", async e => {
+  const id = e.target.dataset.approve || e.target.dataset.reject;
+  if (!id) return;
+  e.target.disabled = true;
+  try {
+    if (e.target.dataset.approve) {
+      const res = await api(`/api/approve/${encodeURIComponent(id)}`, {method: "POST"});
+      if (res.kind === "fill_form" && e.target.dataset.url) window.open(e.target.dataset.url, "_blank", "noopener");
+      document.getElementById("notes").innerHTML = res.notes ? `<h2>Resume notes</h2><pre>${esc(res.notes)}</pre>` : "";
+    } else {
+      await api(`/api/reject/${encodeURIComponent(id)}`, {method: "POST"});
+    }
+  } catch (err) { alertStatus(err.message); }
+  loadPending();
+});
+
+function alertStatus(msg) { document.getElementById("status").textContent = msg; }
+
+async function run(source) {
+  const buttons = document.querySelectorAll("header button");
+  buttons.forEach(b => b.disabled = true);
+  alertStatus(source === "gmail" ? "Checking Gmail…" : "Reading sample notices…");
+  try {
+    const r = await api("/api/run", {method: "POST", headers: {"Content-Type": "application/json"},
+                                     body: JSON.stringify({source})});
+    alertStatus(`${r.processed} notice(s) processed, ${r.new_pending} new action(s) to approve.`);
+  } catch (err) { alertStatus(err.message); }
+  buttons.forEach(b => b.disabled = false);
+  loadBoard(); loadPending();
+}
+document.getElementById("runSamples").onclick = () => run("samples");
+document.getElementById("runGmail").onclick = () => run("gmail");
+
+loadProfile(); loadBoard(); loadPending();
+</script>
+</body>
+</html>
