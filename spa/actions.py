@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from .models import Action, Decision, Verdict
+from .notify import gcal_link
 
 
 def _ics_time(dt: datetime) -> str:
@@ -65,5 +66,8 @@ def digest(decisions: list[Decision], floor_lpa: float) -> str:
                 lines.append(f"    why: {r}")
             for w in d.warnings:
                 lines.append(f"    note: {w}")
+            if verdict is not Verdict.SKIP and n.apply_by:
+                lines.append(f"    add deadline to Google Calendar: "
+                             f"{gcal_link(f'Apply: {n.company} – {n.role}', n.apply_by - timedelta(hours=2), 120)}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"

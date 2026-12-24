@@ -73,6 +73,7 @@ class StudentProfile:
     pct_12th: float
     active_backlogs: int = 0
     offers: list[Offer] = field(default_factory=list)
+    skills: list[str] = field(default_factory=list)
 
 
 class Verdict(str, Enum):
