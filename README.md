@@ -62,6 +62,21 @@ pytest -q
 
 Outputs go to `out/`: `digest.txt`, `calendar/*.ics`, `pending_approvals.json`, `audit.jsonl`.
 
+### Real mail, Telegram and approvals
+
+```bash
+cp .env.example .env          # add your Gmail app password and Telegram bot details
+python -m spa run --gmail --profile profile.yaml --telegram    # read new placement mails, send the summary
+python -m spa pending                                           # what is waiting for your OK
+python -m spa approve 01_nimbus_sde:3 --profile profile.yaml    # e.g. resume notes for that job
+python -m spa reject 01_nimbus_sde:4
+```
+
+- Gmail is read over IMAP with an app password, in read-only mode, and each mail is processed once.
+- Every APPLY item in the summary has a one-click "add to Google Calendar" link.
+- Approving `tailor_resume` writes notes on which skills the job asks for that you have, and which you don't
+  (so they are never claimed). Approving `fill_form` opens the form for you to check and submit yourself.
+
 The placement rules live in `policy.example.yaml`, so another college can plug in its own.
 
 ## Design choices
@@ -74,10 +89,12 @@ The placement rules live in `policy.example.yaml`, so another college can plug i
 ## Roadmap
 
 - [x] Notice extraction (model + rules), eligibility, SRM placement policy, decisions, calendar files, approval queue, audit log, tests, CI
-- [ ] Read notices straight from Gmail (placement-cell sender filter)
-- [ ] Google Calendar sync and email/Telegram daily summary
-- [ ] Approve or reject queued actions from the command line or a small web page
-- [ ] Resume tailoring per job description; form filling after approval
+- [x] Read notices straight from Gmail (read-only IMAP, sender/keyword filter, each mail once)
+- [x] Google Calendar links and Telegram daily summary
+- [x] Approve or reject queued actions from the command line
+- [x] Resume notes per job (matched skills vs gaps); form opened for the student after approval
+- [ ] Run on a schedule (cron / launchd) and a small web page for approvals
+- [ ] Full resume tailoring (reordered PDF per job)
 - [ ] Shortlist checking in attached Excel files
 - [ ] Evaluation set of real (anonymised) notices to measure extraction accuracy
 

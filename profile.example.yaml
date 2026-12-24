@@ -9,5 +9,6 @@ pct_10th: 91.0
 pct_12th: 72.5
 active_backlogs: 0
 offers: []
+skills: [python, sql, git, linux, docker, fastapi]
 # offers:
 #   - {company: Example Corp, ctc_lpa: 6.0, is_mass_recruiter: false, is_tech: true}
