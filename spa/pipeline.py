@@ -57,9 +57,11 @@ def decision_to_dict(d: Decision) -> dict:
         "apply_by": n.apply_by.isoformat() if n.apply_by else None,
         "visit_date": n.visit_date.isoformat() if n.visit_date else None,
         "verdict": d.verdict.value, "reasons": d.reasons, "warnings": d.warnings, "gcal": None,
+        "kind": n.kind, "title": n.title, "link": n.apply_url,
     }
     if d.verdict is not Verdict.SKIP and n.apply_by:
-        item["gcal"] = gcal_link(f"Apply: {n.company} – {n.role}", n.apply_by - timedelta(hours=2), 120)
+        what = n.role or (n.title or "")[:60]
+        item["gcal"] = gcal_link(f"{n.company or 'Placement'} – {what}", n.apply_by - timedelta(hours=2), 120)
     return item
 
 

@@ -15,11 +15,12 @@ from typing import Optional, Protocol
 import requests
 
 from .extract_rules import extract_with_rules, finish
-from .models import Eligibility, JobType, Notice
+from .models import NOTICE_KINDS, Eligibility, JobType, Notice
 
 SCHEMA = {
     "type": "object",
     "properties": {
+        "kind": {"type": "string", "enum": list(NOTICE_KINDS)},
         "company": {"type": ["string", "null"]},
         "role": {"type": ["string", "null"]},
         "ctc_lpa": {"type": ["number", "null"]},
@@ -36,10 +37,17 @@ SCHEMA = {
         "min_12th_pct": {"type": ["number", "null"]},
         "backlogs_allowed": {"type": ["boolean", "null"]},
     },
-    "required": ["company", "role", "job_type"],
+    "required": ["kind", "company", "role", "job_type"],
 }
 
 PROMPT = """You read Indian college placement notices and return JSON only.
+kind is one of:
+- new_opportunity: a new job, internship or recruitment drive students can apply to
+- registration_step: a follow-up for students who already applied (register on the company link,
+  fill a form, re-verify details, deadline extended for registration)
+- competition: hackathon, case challenge, innovation contest, ambassador programme (even if it offers PPIs)
+- event: pre-placement talk, webinar, training session, mock test, interview instructions, alumni session
+- general: anything else (information, cancellations, counselling, portals)
 Rules:
 - Use null when the notice does not say something. Never guess.
 - ctc_lpa is the full-time CTC in lakhs per annum (12,10,000 -> 12.1).
@@ -94,6 +102,13 @@ def _checked_num(model_value, rules_value, text: str):
     return model_value
 
 
+def _words_in_text(phrase: str, text: str) -> bool:
+    """Every word of a company name must appear in the notice (stops invented names)."""
+    words = re.findall(r"[a-z0-9]+", phrase.lower())
+    low = text.lower()
+    return bool(words) and all(w in low for w in words)
+
+
 def _word_in_text(word: str, text: str) -> bool:
     return bool(word) and re.search(rf"(?i)\b{re.escape(word)}\b", text) is not None
 
@@ -124,7 +139,12 @@ def extract(notice_id: str, text: str, client: Optional[LLMClient] = None, year:
         return rules
 
     n = Notice(notice_id=notice_id, raw_text=text)
-    n.company = m.get("company") or rules.company
+    n.posted, n.title, n.apply_url = rules.posted, rules.title, rules.apply_url
+    n.kind = rules.kind
+    if rules.posted and m.get("kind") in NOTICE_KINDS:     # portal post: the model is better at the type
+        n.kind = m["kind"]
+    company = m.get("company")
+    n.company = company if company and _words_in_text(company, text) else rules.company
     n.role = m.get("role") or rules.role
     n.location = m.get("location") or rules.location
     n.ctc_lpa = _checked_num(m.get("ctc_lpa"), rules.ctc_lpa, text)

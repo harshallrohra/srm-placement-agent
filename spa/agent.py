@@ -19,8 +19,41 @@ from .rules import check_eligibility, policy_effects
 SAFE_ACTIONS = {"calendar_event", "reminder", "notify"}
 
 
+def _deadline_actions(n: Notice, now: datetime, what: str) -> list[Action]:
+    if not n.apply_by:
+        return []
+    label = n.company or n.title or n.notice_id
+    return [Action("calendar_event", f"Deadline: {label} – {what}",
+                   payload={"start": n.apply_by.isoformat(), "minutes": 30}),
+            Action("reminder", f"{what} for {label} before {n.apply_by:%d %b, %I:%M %p}",
+                   payload={"at": max(now, n.apply_by - timedelta(hours=3)).isoformat()})]
+
+
+def decide_non_job(n: Notice, now: datetime) -> Decision:
+    """Portal posts that are not new job notices: follow-ups, competitions, events, information."""
+    if n.kind == "general":
+        return Decision(n, Verdict.SKIP, ["information only, nothing to do"], [], [])
+    if n.apply_by and n.apply_by < now:
+        return Decision(n, Verdict.SKIP, [f"deadline passed ({n.apply_by:%d %b %Y %H:%M})"], [], [])
+    if n.kind == "registration_step":
+        actions = _deadline_actions(n, now, "Complete registration")
+        url = n.form_url or n.apply_url
+        if url:
+            actions.append(Action("fill_form", f"Open the {n.company or ''} registration link".replace("  ", " "),
+                                  requires_approval=True, payload={"url": url}))
+        reason = "next step for a drive you applied to: miss it and you drop out of the process"
+        return Decision(n, Verdict.APPLY, [reason], [], actions)
+    if n.kind == "competition":
+        return Decision(n, Verdict.ASK_STUDENT, ["competition, not a job drive: optional (may give PPIs)"], [],
+                        _deadline_actions(n, now, "Register"))
+    return Decision(n, Verdict.ASK_STUDENT, ["event (talk, session or test): attend if you are in this drive"], [],
+                    _deadline_actions(n, now, "Sign up"))
+
+
 def decide(n: Notice, s: StudentProfile, policy: dict, now: datetime) -> Decision:
     reasons, warnings, actions = [], [], []
+    if n.kind != "new_opportunity":
+        return decide_non_job(n, now)
 
     if n.missing_fields:
         reasons.append("the notice does not state: " + ", ".join(n.missing_fields))

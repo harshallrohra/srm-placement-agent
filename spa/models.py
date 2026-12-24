@@ -7,6 +7,15 @@ from enum import Enum
 from typing import Optional
 
 
+NOTICE_KINDS = (
+    "new_opportunity",     # a drive / job / internship to apply for
+    "registration_step",   # next step for a drive you already applied to (company link, form)
+    "competition",         # hackathon, case challenge, ambassador programme
+    "event",               # pre-placement talk, webinar, mock test, interview instructions
+    "general",             # information only
+)
+
+
 class JobType(str, Enum):
     FULL_TIME = "full_time"
     INTERN = "intern"
@@ -41,6 +50,10 @@ class Notice:
     is_mass_recruiter: bool = False
     eligibility: Eligibility = field(default_factory=Eligibility)
     form_url: Optional[str] = None
+    apply_url: Optional[str] = None          # first link in the notice
+    kind: str = "new_opportunity"            # see NOTICE_KINDS
+    posted: Optional[date] = None
+    title: Optional[str] = None
     raw_text: str = ""
     missing_fields: list[str] = field(default_factory=list)
 
@@ -49,6 +62,7 @@ class Notice:
         d["job_type"] = self.job_type.value
         d["apply_by"] = self.apply_by.isoformat() if self.apply_by else None
         d["visit_date"] = self.visit_date.isoformat() if self.visit_date else None
+        d["posted"] = self.posted.isoformat() if self.posted else None
         d.pop("raw_text", None)
         return d
 

@@ -6,7 +6,9 @@ approval queue as the command line.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -23,6 +25,11 @@ PAGE = Path(__file__).parent / "static" / "index.html"
 class RunRequest(BaseModel):
     source: str = "samples"          # "samples" or "gmail"
     days: int = 3
+
+
+class PasteRequest(BaseModel):
+    text: str                        # one notice copied from Haveloc, mail or WhatsApp
+    posted: str | None = None        # dd/mm/yyyy; defaults to today so 'Today 2 PM' resolves
 
 
 def create_app(profile: StudentProfile, policy: dict, out: Path, samples_dir: Path,
@@ -63,6 +70,24 @@ def create_app(profile: StudentProfile, policy: dict, out: Path, samples_dir: Pa
             raise HTTPException(400, str(e))
         result = pipeline.run(profile, policy, files, notices_dir, out, llm=pipeline.pick_llm(use_llm, model))
         return {"processed": len(result.decisions), "new_pending": result.new_pending}
+
+    @app.post("/api/paste")
+    def paste(req: PasteRequest) -> dict:
+        text = req.text.strip()
+        if len(text) < 20:
+            raise HTTPException(400, "paste the whole notice (title and text)")
+        if len(text) > 20000:
+            raise HTTPException(400, "that is longer than one notice")
+        folder = out / "pasted"
+        folder.mkdir(parents=True, exist_ok=True)
+        if not re.search(r"(?im)^\s*posted\s*:", text):
+            posted = req.posted or datetime.now().strftime("%d/%m/%Y")
+            title, _, body = text.partition("\n")
+            text = f"{title}\nPosted: {posted}\n{body}"
+        path = folder / f"pasted_{datetime.now():%Y%m%d_%H%M%S_%f}.txt"
+        path.write_text(text)
+        result = pipeline.run(profile, policy, [path], folder, out, llm=pipeline.pick_llm(use_llm, model))
+        return {"decision": pipeline.decision_to_dict(result.decisions[0]), "new_pending": result.new_pending}
 
     def _decide(action_id: str, approve: bool) -> dict:
         last = out / "last_notices_dir.txt"
