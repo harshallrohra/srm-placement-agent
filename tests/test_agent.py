@@ -159,3 +159,19 @@ def test_failed_action_does_not_stop_the_run(student, tmp_path):
     d = agent.handle("01_nimbus_sde", read("01_nimbus_sde.txt"))
     assert any(a.status == "failed" for a in d.actions)
     assert any(a.kind == "reminder" and a.status == "done" for a in d.actions)
+
+
+def test_model_silence_does_not_erase_values_found_by_rules():
+    # the model left pay and CGPA empty; the notice states them
+    fake = FakeLLM({"company": "Nimbus Cloud Systems", "role": "SDE Intern", "job_type": "intern_to_full_time",
+                    "ctc_lpa": None, "stipend_per_month": None, "min_cgpa": None})
+    n = extract("n", read("01_nimbus_sde.txt"), fake)
+    assert n.ctc_lpa == 14 and n.stipend_per_month == 40000 and n.eligibility.min_cgpa == 7.5
+
+
+def test_branch_invented_by_model_is_ignored(student):
+    fake = FakeLLM({"company": "Infosys", "role": "Systems Engineer", "job_type": "full_time",
+                    "branches": ["ENGINEERING"]})              # 'engineering' is not a branch in the notice
+    n = extract("i", read("06_infosys.txt"), fake)
+    assert n.eligibility.branches == []
+    assert decide(n, student, DEFAULT_POLICY, NOW).verdict is Verdict.APPLY
