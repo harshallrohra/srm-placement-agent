@@ -1,6 +1,6 @@
 [project]
 name = "srm-placement-agent"
-version = "0.3.0"
+version = "0.4.0"
 description = "An agent that reads college placement notices, checks eligibility and placement rules, and acts with the student's approval."
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6.0", "requests>=2.31", "fastapi>=0.110", "uvicorn>=0.29"]

@@ -24,8 +24,12 @@ notice (mail / portal text)
                   notice, so it cannot invent a CTC or a cutoff. No model? Rules alone still work.
 2. Check        – eligibility against the student's profile, and the placement policy
                   (2X rule, mass-recruiter exception, non-tech roles).
+   Type         – sorts each portal post into: new job / next step for a drive you applied to /
+                  competition / event (talk, test) / information. Only 1 in 5 real SRM notices
+                  is a new job, so this matters as much as reading the pay.
 3. Decide       – APPLY, SKIP (with the exact reason) or NEEDS YOUR CALL
-                  (missing details, non-tech role).
+                  (missing details, non-tech role). A "next step" notice with a deadline is
+                  urgent: missing it drops you from a process you are already in.
 4. Act          – safe actions run at once: calendar entries (.ics), reminders.
                   Risky actions (tailoring/sending a resume, filling a form) are queued
                   for approval.
@@ -69,10 +73,26 @@ python -m spa web --profile profile.yaml      # then open http://127.0.0.1:8000
 ```
 
 Three columns (Apply / Needs your call / Skipped) with the reason for every verdict, Approve and Reject
-buttons for queued actions, "Check Gmail now", and your 2X-rule limit at the top. It runs only on your own
+buttons for queued actions, "Check Gmail now", a **Paste a notice** box (copy any Haveloc or WhatsApp notice,
+paste it, get a verdict and the deadline in your calendar), and your 2X-rule limit at the top. It runs only on your own
 computer (127.0.0.1) and uses the same agent and approval queue as the command line.
 
 ![Dashboard](docs/dashboard.png)
+
+### For SRM students: try it in 5 minutes
+
+You need Python 3.10+. Ollama is optional (without it the agent uses rules only).
+
+```bash
+git clone https://github.com/harshallrohra/srm-placement-agent && cd srm-placement-agent
+python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp profile.example.yaml profile.yaml                     # put in your batch, branch, CGPA, 10th/12th %
+python -m spa web --profile profile.yaml                 # open http://127.0.0.1:8000
+```
+
+Paste notices from Haveloc into the box. Everything stays on your laptop. If it gets one wrong,
+open an issue with the notice text (remove links and names) and what it should have said.
 
 ### Real mail, Telegram and approvals
 
@@ -90,6 +110,49 @@ python -m spa reject 01_nimbus_sde:4
   (so they are never claimed). Approving `fill_form` opens the form for you to check and submit yourself.
 
 The placement rules live in `policy.example.yaml`, so another college can plug in its own.
+
+## Accuracy on real SRM notices
+
+I copied 65 real notices from the SRM Haveloc notice board (Aug–Dec 2026) and labelled each by hand:
+type, company, deadline, pay, batch and whether it has a link. Only 13 of the 65 were new job
+notices; the rest were registration follow-ups (18), competitions (16), events (13) and
+information (5). Only 9 stated any pay. The sample notices I started with looked nothing like this.
+
+I improved the rules on 46 of them and kept 19 aside, labelled only after the rules were frozen.
+I read those 19 while labelling, so it isn't a perfectly blind test; new notices will be the real check.
+
+| | Old version, tuning set (46) | New rules, tuning set (46) | Old version, held-out (19) | New rules, held-out (19) | Model + rules, held-out (19) |
+|---|---|---|---|---|---|
+| Notice type correct | – | 98% | – | 47% | **84%** |
+| Company correct | 17% | 93% | 11% | 84% | **100%** |
+| Deadlines found | 11 of 32 | 32 of 32 | 1 of 10 | 5 of 10 | 5 of 10 |
+| Wrong deadlines given | 1 | 0 | 0 | 0 | **0** |
+| Pay found (when stated) | 7 of 9 | 9 of 9 | – | – | – |
+| Pay invented | 0 | 0 | 0 | 0 | 1 (prize read as stipend) |
+| Every field correct | 0 of 46 | 41 of 46 | 0 of 19 | 7 of 19 | **12 of 19** |
+
+The old version had no notice type, so that row starts empty. "Model" is llama3.2 (3B) on Ollama, CPU only.
+
+What this taught me:
+
+- **The rules overfit.** 98% on the notices I tuned on, 47% on held-out ones. Telling a follow-up from a
+  new job is a language problem, so the model now picks the type and the rules keep the dates and numbers.
+- **The model still needs checking.** On one competition it read the prize money as a stipend. The number
+  was in the text, so the existing check passed it. Next: the number must sit next to "stipend" or "CTC".
+- **Relative deadlines are common.** "Deadline: Today 2 PM" only makes sense with the date the notice was
+  posted, so the parser now uses it, and gives no date at all when it doesn't know (0 wrong deadlines).
+- **Held-out data finds crashes.** The first held-out run crashed on a time written as "6 30 pm". Now an
+  odd time falls back to end of day.
+- **Deadline recall on new notices is only 5 of 10.** Misses are phrasings like "before EOD today" and
+  "before tomorrow at 9:00 AM". That's the next thing to fix.
+
+The real notices stay off GitHub: they include links the career centre asks students not to share.
+`eval/sample/` has five made-up notices in the same style, so anyone can run the evaluator:
+
+```bash
+python -m spa.evaluate eval/sample                    # rules only
+python -m spa.evaluate eval/holdout --model llama3.2  # with your own labelled notices
+```
 
 ## Design choices
 
@@ -109,7 +172,10 @@ The placement rules live in `policy.example.yaml`, so another college can plug i
 - [ ] Run on a schedule (cron / launchd)
 - [ ] Full resume tailoring (reordered PDF per job)
 - [ ] Shortlist checking in attached Excel files
-- [ ] Evaluation set of real (anonymised) notices to measure extraction accuracy
+- [x] Evaluation on 65 real SRM notices, with a held-out set (see above)
+- [x] Notice types (new job / next step / competition / event / information) and a paste box for Haveloc notices
+- [ ] Fix held-out deadline misses ("before EOD today", "before tomorrow at 9 AM")
+- [ ] Pay must sit next to "stipend"/"CTC" (stops prize money being read as pay)
 
 ## Related work
 
@@ -121,5 +187,5 @@ This project differs by encoding the college's placement policy and by taking ac
 
 ## Limits
 
-- Notice formats vary a lot; extraction is tested on the sample notices and common phrasings, not every format.
+- Accuracy above comes from 65 notices from one college over five months. Other colleges write differently.
 - The policy file reflects SRM's published rules as understood by the author; check the Career Centre's current notices.

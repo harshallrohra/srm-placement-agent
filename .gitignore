@@ -5,3 +5,6 @@ out/
 profile.yaml
 .pytest_cache/
 .env
+eval/real/
+eval/holdout/
+eval/*.tgz
