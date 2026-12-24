@@ -1,0 +1,13 @@
+[project]
+name = "srm-placement-agent"
+version = "0.1.0"
+description = "An agent that reads college placement notices, checks eligibility and placement rules, and acts with the student's approval."
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0", "requests>=2.31"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,10 @@
+# SRM IST placement rules (defaults). Another college can change these values.
+two_x_rule:
+  enabled: true
+  applies_from_lpa: 5.0
+  multiplier: 2.0
+mass_recruiter_exception:
+  enabled: true
+  below_lpa: 10.0
+  still_eligible_above_lpa: 10.0
+warn_non_tech: true
