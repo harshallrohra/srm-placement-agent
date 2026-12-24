@@ -87,6 +87,17 @@ def _num_in_text(value: Optional[float], text: str) -> bool:
                for c in candidates)
 
 
+def _checked_num(model_value, rules_value, text: str):
+    """Rules value wins when the model says nothing or reports a number absent from the text."""
+    if model_value is None or not _num_in_text(model_value, text):
+        return rules_value
+    return model_value
+
+
+def _word_in_text(word: str, text: str) -> bool:
+    return bool(word) and re.search(rf"(?i)\b{re.escape(word)}\b", text) is not None
+
+
 def _date(s: Optional[str]) -> Optional[date]:
     try:
         return date.fromisoformat(s[:10]) if s else None
@@ -116,9 +127,8 @@ def extract(notice_id: str, text: str, client: Optional[LLMClient] = None, year:
     n.company = m.get("company") or rules.company
     n.role = m.get("role") or rules.role
     n.location = m.get("location") or rules.location
-    n.ctc_lpa = m.get("ctc_lpa") if _num_in_text(m.get("ctc_lpa"), text) else rules.ctc_lpa
-    n.stipend_per_month = (m.get("stipend_per_month")
-                           if _num_in_text(m.get("stipend_per_month"), text) else rules.stipend_per_month)
+    n.ctc_lpa = _checked_num(m.get("ctc_lpa"), rules.ctc_lpa, text)
+    n.stipend_per_month = _checked_num(m.get("stipend_per_month"), rules.stipend_per_month, text)
     try:
         n.job_type = JobType(m.get("job_type", "unknown"))
     except ValueError:
@@ -128,15 +138,15 @@ def extract(notice_id: str, text: str, client: Optional[LLMClient] = None, year:
     n.apply_by = rules.apply_by or _datetime(m.get("apply_by"))
     n.visit_date = rules.visit_date or _date(m.get("visit_date"))
     n.is_tech = m.get("is_tech")
-    e = Eligibility(
-        min_cgpa=m.get("min_cgpa") if _num_in_text(m.get("min_cgpa"), text) else rules.eligibility.min_cgpa,
-        batches=m.get("batches") or rules.eligibility.batches,
-        branches=[b.upper() for b in (m.get("branches") or rules.eligibility.branches)],
-        min_10th_pct=m.get("min_10th_pct") if _num_in_text(m.get("min_10th_pct"), text) else rules.eligibility.min_10th_pct,
-        min_12th_pct=m.get("min_12th_pct") if _num_in_text(m.get("min_12th_pct"), text) else rules.eligibility.min_12th_pct,
-        backlogs_allowed=m.get("backlogs_allowed") if m.get("backlogs_allowed") is not None else rules.eligibility.backlogs_allowed,
+    r = rules.eligibility
+    n.eligibility = Eligibility(
+        min_cgpa=_checked_num(m.get("min_cgpa"), r.min_cgpa, text),
+        batches=r.batches or [y for y in (m.get("batches") or []) if str(y) in text],
+        branches=r.branches or [b.upper() for b in (m.get("branches") or []) if _word_in_text(b, text)],
+        min_10th_pct=_checked_num(m.get("min_10th_pct"), r.min_10th_pct, text),
+        min_12th_pct=_checked_num(m.get("min_12th_pct"), r.min_12th_pct, text),
+        backlogs_allowed=r.backlogs_allowed if r.backlogs_allowed is not None else m.get("backlogs_allowed"),
     )
-    n.eligibility = e
     n.form_url = rules.form_url
     finish(n)
     return n
