@@ -12,3 +12,5 @@ jobs:
       - run: pytest -q
       - name: Demo run on sample notices (rules only)
         run: python -m spa run --notices samples/notices --profile profile.example.yaml --no-llm --now 2026-12-24T12:00
+      - name: Evaluate extraction on the labelled sample set
+        run: python -m spa.evaluate eval/sample
