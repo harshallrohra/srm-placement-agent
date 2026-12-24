@@ -5,6 +5,7 @@
   python -m spa pending                                                   # list actions waiting for approval
   python -m spa approve <id> --profile profile.yaml                       # approve one
   python -m spa reject <id>                                               # reject one
+  python -m spa web --profile profile.yaml                                # dashboard at http://127.0.0.1:8000
 
 Secrets come from environment variables or a .env file (git-ignored):
   GMAIL_USER, GMAIL_APP_PASSWORD, PLACEMENT_SENDERS (comma-separated),
@@ -20,12 +21,9 @@ from pathlib import Path
 
 import yaml
 
-from . import approvals
-from .actions import digest, queue_for_approval, write_ics
-from .agent import Agent
-from .extract_llm import OllamaClient
+from . import approvals, pipeline
 from .models import Offer, StudentProfile
-from .rules import current_floor_lpa, load_policy
+from .rules import load_policy
 
 
 def load_env(path: Path = Path(".env")) -> None:
@@ -57,49 +55,33 @@ def cmd_run(args) -> int:
     policy = load_policy(args.policy)
     out = args.out
     if args.gmail:
-        from .gmail_source import fetch_notices
-        notices_dir = out / "inbox"
-        senders = [s.strip() for s in os.environ.get("PLACEMENT_SENDERS", "").split(",") if s.strip()]
-        files = fetch_notices(_need("GMAIL_USER"), _need("GMAIL_APP_PASSWORD"), notices_dir,
-                              out / "gmail_seen.json", senders=senders, days=args.days)
+        try:
+            notices_dir, files = pipeline.gmail_files(out, args.days)
+        except RuntimeError as e:
+            sys.exit(str(e))
         print(f"Gmail: {len(files)} new placement mail(s).", file=sys.stderr)
     else:
         if args.notices is None:
             sys.exit("Give --notices <folder> or --gmail.")
-        notices_dir = args.notices
-        files = sorted(f for f in notices_dir.iterdir() if f.suffix in {".txt", ".eml"})
-
-    llm = None
-    if not args.no_llm:
-        client = OllamaClient(model=args.model)
-        if client.available():
-            llm = client
-        else:
-            print("Ollama not reachable on localhost:11434 – using rules only.", file=sys.stderr)
+        notices_dir, files = args.notices, pipeline.notice_files(args.notices)
     now = datetime.fromisoformat(args.now) if args.now else datetime.now()
-    agent = Agent(profile, policy, out, llm=llm, dry_run=args.dry_run, clock=lambda: now,
-                  executors={"calendar_event": write_ics(out / "calendar")})
-
-    decisions = [agent.handle(f.stem, f.read_text(errors="ignore")) for f in files]
-    pending_path = out / "pending_approvals.json"
-    tmp = out / "_new_pending.json"
-    queued = queue_for_approval(decisions, tmp)
-    tmp.unlink(missing_ok=True)
-    existing = approvals.load(pending_path)
-    known = {i["id"] for i in existing}
-    approvals.save(pending_path, existing + [q for q in queued if q["id"] not in known])
-    (out / "last_notices_dir.txt").write_text(str(notices_dir.resolve()))
-
-    summary = digest(decisions, current_floor_lpa(profile, policy)) if decisions else "No new placement notices.\n"
-    pending = approvals.load(pending_path)
-    if pending:
-        summary += f"\n{len(pending)} action(s) waiting for your approval – run: python -m spa pending\n"
-    (out / "digest.txt").write_text(summary)
-    print(summary)
-    if args.telegram and decisions:
+    result = pipeline.run(profile, policy, files, notices_dir, out,
+                          llm=pipeline.pick_llm(not args.no_llm, args.model), dry_run=args.dry_run, now=now)
+    print(result.summary)
+    if args.telegram and result.decisions:
         from .notify import send_telegram
-        send_telegram(_need("TELEGRAM_BOT_TOKEN"), _need("TELEGRAM_CHAT_ID"), summary)
+        send_telegram(_need("TELEGRAM_BOT_TOKEN"), _need("TELEGRAM_CHAT_ID"), result.summary)
         print("Summary sent to Telegram.", file=sys.stderr)
+    return 0
+
+
+def cmd_web(args) -> int:
+    import uvicorn
+    from .web import create_app
+    app = create_app(load_profile(args.profile), load_policy(args.policy), args.out,
+                     samples_dir=Path("samples/notices"), use_llm=not args.no_llm)
+    print(f"Dashboard: http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 
 
@@ -144,6 +126,12 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--telegram", action="store_true", help="send the summary to Telegram")
     run.add_argument("--now", default=None, help="pretend the time is this ISO date-time (demos/tests)")
 
+    web = sub.add_parser("web", help="open the dashboard in your browser")
+    web.add_argument("--profile", type=Path, required=True)
+    web.add_argument("--policy", type=Path, default=None)
+    web.add_argument("--port", type=int, default=8000)
+    web.add_argument("--no-llm", action="store_true")
+
     sub.add_parser("pending", help="list actions waiting for approval")
     for name in ("approve", "reject"):
         sp = sub.add_parser(name, help=f"{name} a pending action")
@@ -153,6 +141,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     if args.cmd == "run":
         return cmd_run(args)
+    if args.cmd == "web":
+        return cmd_web(args)
     if args.cmd == "pending":
         return cmd_pending(args)
     return cmd_decide(args, approve=(args.cmd == "approve"))
