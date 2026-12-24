@@ -1,0 +1,107 @@
+"""The agent: read -> understand -> check -> decide -> act (with approval) -> notify.
+
+Safe actions (calendar entry, reminder) run straight away. Anything that
+submits something on the student's behalf (filling a form, sending a resume)
+waits for approval. Every step is written to an audit log.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Callable, Optional
+
+from .extract_llm import LLMClient, extract
+from .models import Action, Decision, Notice, StudentProfile, Verdict
+from .rules import check_eligibility, policy_effects
+
+SAFE_ACTIONS = {"calendar_event", "reminder", "notify"}
+
+
+def decide(n: Notice, s: StudentProfile, policy: dict, now: datetime) -> Decision:
+    reasons, warnings, actions = [], [], []
+
+    if n.missing_fields:
+        reasons.append("the notice does not state: " + ", ".join(n.missing_fields))
+        actions.append(Action("notify", f"Ask the placement cell / check Haveloc for: "
+                                        f"{', '.join(n.missing_fields)} ({n.company or n.notice_id})"))
+        return Decision(n, Verdict.ASK_STUDENT, reasons, warnings, actions)
+
+    if n.apply_by and n.apply_by < now:
+        return Decision(n, Verdict.SKIP, [f"deadline passed ({n.apply_by:%d %b %Y %H:%M})"], warnings, [])
+
+    elig = check_eligibility(n, s)
+    if not elig.eligible:
+        return Decision(n, Verdict.SKIP, elig.reasons, warnings, [])
+
+    blockers, pol_warn = policy_effects(n, s, policy)
+    warnings += pol_warn
+    if blockers:
+        return Decision(n, Verdict.SKIP, blockers, warnings, [])
+    if elig.unknown:
+        warnings.append("not stated in notice: " + ", ".join(elig.unknown))
+
+    verdict = Verdict.ASK_STUDENT if n.is_tech is False else Verdict.APPLY
+    reasons.append("eligible on every stated criterion")
+    if verdict is Verdict.ASK_STUDENT:
+        reasons.append("non-tech role: your call")
+
+    if n.apply_by:
+        actions.append(Action("calendar_event", f"Deadline: {n.company} – {n.role}",
+                              payload={"start": n.apply_by.isoformat(), "minutes": 30}))
+        remind_at = max(now, n.apply_by - timedelta(hours=24))
+        actions.append(Action("reminder", f"Apply to {n.company} before {n.apply_by:%d %b, %I:%M %p}",
+                              payload={"at": remind_at.isoformat()}))
+    if n.visit_date:
+        actions.append(Action("calendar_event", f"Campus visit: {n.company}",
+                              payload={"start": datetime.combine(n.visit_date, datetime.min.time()).replace(hour=9).isoformat(),
+                                       "minutes": 480}))
+    if verdict is Verdict.APPLY:
+        actions.append(Action("tailor_resume", f"Tailor resume for {n.company} – {n.role}", requires_approval=True))
+        if n.form_url:
+            actions.append(Action("fill_form", f"Fill the registration form for {n.company}",
+                                  requires_approval=True, payload={"url": n.form_url}))
+    return Decision(n, verdict, reasons, warnings, actions)
+
+
+class Agent:
+    def __init__(self, profile: StudentProfile, policy: dict, out_dir: Path,
+                 llm: Optional[LLMClient] = None, dry_run: bool = False,
+                 clock: Callable[[], datetime] = datetime.now,
+                 executors: Optional[dict] = None):
+        self.profile, self.policy, self.llm, self.dry_run, self.clock = profile, policy, llm, dry_run, clock
+        self.out = out_dir
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.audit_path = self.out / "audit.jsonl"
+        self.executors = executors or {}
+
+    def _audit(self, event: str, **data) -> None:
+        with self.audit_path.open("a") as f:
+            f.write(json.dumps({"ts": self.clock().isoformat(timespec="seconds"), "event": event, **data},
+                               default=str) + "\n")
+
+    def handle(self, notice_id: str, text: str) -> Decision:
+        n = extract(notice_id, text, self.llm, year=self.clock().year if self.clock().month < 7 else self.clock().year + 1)
+        self._audit("extracted", notice=n.to_dict())
+        d = decide(n, self.profile, self.policy, self.clock())
+        self._audit("decided", notice_id=notice_id, verdict=d.verdict.value, reasons=d.reasons, warnings=d.warnings)
+        for a in d.actions:
+            self._run(a, d)
+        return d
+
+    def _run(self, a: Action, d: Decision) -> None:
+        if a.requires_approval:
+            a.status = "waiting_approval"
+        elif self.dry_run:
+            a.status = "skipped"
+        elif a.kind in self.executors:
+            try:
+                self.executors[a.kind](a, d)
+                a.status = "done"
+            except Exception as exc:                  # one failed action must not stop the rest
+                a.status = "failed"
+                a.payload["error"] = str(exc)
+        else:
+            a.status = "done"
+        self._audit("action", notice_id=d.notice.notice_id, action=asdict(a))
