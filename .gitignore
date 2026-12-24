@@ -4,3 +4,4 @@ __pycache__/
 out/
 profile.yaml
 .pytest_cache/
+.env
