@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html><head><title>ACME ROBOTICS – INTEREST CONFIRMATION</title>
+<style>[role=radio],[role=checkbox],[role=option]{display:inline-block;padding:4px;border:1px solid #999;margin:2px;cursor:pointer}
+[aria-checked=true],[aria-selected=true]{background:#c7d2fe}</style></head>
+<body>
+<!-- Same structure Google Forms uses: listitem > heading + inputs / ARIA radios / listbox -->
+<form id="f">
+<div role="list">
+ <div role="listitem"><div role="heading">NAME <span>*</span></div><input type="text" name="name" aria-required="true"></div>
+ <div role="listitem"><div role="heading">REGISTER NUMBER *</div><input type="text" name="reg" aria-required="true"></div>
+ <div role="listitem"><div role="heading">COLLEGE MAIL ID *</div><input type="text" name="mail" aria-required="true"></div>
+ <div role="listitem"><div role="heading">PHONE NUMBER *</div><input type="text" name="phone" aria-required="true"></div>
+ <div role="listitem"><div role="heading">CGPA</div><input type="text" name="cgpa"></div>
+ <div role="listitem"><div role="heading">Are you interested in attending the interview? *</div>
+   <div role="radiogroup" data-name="interest"><div role="radio" data-value="Yes" aria-checked="false">Yes</div><div role="radio" data-value="No" aria-checked="false">No</div></div></div>
+ <div role="listitem"><div role="heading">Branch *</div>
+   <div role="listbox" data-name="branch" tabindex="0">Choose</div>
+   <div class="opts" style="display:none"><div role="option" data-value="CSE">CSE</div><div role="option" data-value="ECE">ECE</div><div role="option" data-value="MECH">MECH</div></div></div>
+ <div role="listitem"><div role="heading">Why do you want to join ACME? *</div><textarea name="why" aria-required="true"></textarea></div>
+</div>
+<div role="button" id="submit"><span>Submit</span></div>
+</form>
+<script>
+const data = {};
+document.querySelectorAll('[role=radio]').forEach(r => r.onclick = () => {
+  r.parentElement.querySelectorAll('[role=radio]').forEach(x => x.setAttribute('aria-checked','false'));
+  r.setAttribute('aria-checked','true'); data[r.parentElement.dataset.name] = r.dataset.value; });
+document.querySelectorAll('[role=listbox]').forEach(lb => lb.onclick = () => { lb.nextElementSibling.style.display='block'; });
+document.querySelectorAll('[role=option]').forEach(o => o.onclick = () => {
+  const lb = o.parentElement.previousElementSibling; lb.textContent = o.dataset.value; data[lb.dataset.name] = o.dataset.value;
+  o.parentElement.style.display='none'; });
+document.getElementById('submit').onclick = async () => {
+  new FormData(document.getElementById('f')).forEach((v,k) => data[k] = v);
+  await fetch('/submit', {method:'POST', body: JSON.stringify(data)});
+  document.body.innerHTML = '<p>Your response has been recorded.</p>'; };
+</script></body></html>
