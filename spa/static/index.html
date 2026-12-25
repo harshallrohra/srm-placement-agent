@@ -7,25 +7,37 @@
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#667085; --line:#e4e7ec;
           --apply:#067647; --apply-bg:#ecfdf3; --ask:#b54708; --ask-bg:#fffaeb; --skip:#475467; --skip-bg:#f2f4f7;
-          --accent:#1849a9; }
+          --accent:#1849a9; --ai:#6d28d9; --ai-bg:#f5f3ff; }
   * { box-sizing:border-box; }
   body { margin:0; font:15px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
-  header { background:var(--card); border-bottom:1px solid var(--line); padding:16px 28px;
-           display:flex; align-items:center; gap:24px; flex-wrap:wrap; }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 28px;
+           display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
   h1 { font-size:18px; margin:0; }
+  .mode { font-size:12px; font-weight:600; padding:2px 10px; border-radius:99px; background:var(--ai-bg); color:var(--ai); }
   .profile { color:var(--muted); font-size:14px; }
   .profile b { color:var(--ink); }
   .spacer { flex:1; }
   button { font:inherit; border:1px solid var(--line); background:var(--card); border-radius:8px; padding:7px 14px; cursor:pointer; }
   button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.yes { background:var(--apply); color:#fff; border-color:var(--apply); }
   button:disabled { opacity:.5; cursor:wait; }
-  main { padding:24px 28px; display:grid; grid-template-columns: 2fr 1fr; gap:24px; max-width:1400px; margin:auto; }
+  main { padding:22px 28px; display:grid; grid-template-columns: 2fr 1fr; gap:24px; max-width:1440px; margin:auto; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 10px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:18px; }
+  .top { display:grid; grid-template-columns: 3fr 2fr; gap:18px; }
+  .fact { padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .fact:last-child { border-bottom:0; }
+  .chip { display:inline-block; font-size:11px; padding:1px 7px; border-radius:99px; background:var(--skip-bg); color:var(--skip); margin-left:4px; }
+  .due { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .due:last-child { border-bottom:0; }
+  .due b { white-space:nowrap; color:var(--ask); }
   .board { display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; }
-  .col h2, aside h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 10px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
   .card .co { font-weight:600; }
   .card .role { color:var(--muted); font-size:14px; }
   .card .kind { display:inline-block; margin-top:6px; font-size:12px; padding:2px 8px; border-radius:10px; background:#eef2ff; color:#3730a3; }
+  .rec { margin:8px 0 4px; padding:7px 10px; border-radius:8px; background:var(--ai-bg); color:#3b0764; font-size:14px; }
+  .rec .by { font-size:11px; color:var(--ai); font-weight:600; display:block; }
   .meta { font-size:13px; margin:6px 0; }
   .tag { display:inline-block; font-size:12px; font-weight:600; padding:1px 8px; border-radius:99px; }
   .apply .tag { color:var(--apply); background:var(--apply-bg); }
@@ -33,43 +45,62 @@
   .skip .tag { color:var(--skip); background:var(--skip-bg); }
   ul.why { margin:6px 0 0; padding-left:18px; font-size:13px; }
   ul.why li.note { color:var(--ask); }
+  .card .btns, aside .btns { margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; }
   a { color:var(--accent); }
-  aside .item { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
-  aside .kind { font-size:12px; color:var(--muted); }
-  aside .btns { margin-top:8px; display:flex; gap:8px; }
-  aside textarea { width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:8px; border:1px solid #d1d5db; border-radius:8px; }
+  #feed { font:12.5px/1.5 ui-monospace, Menlo, monospace; background:#0f172a; color:#e2e8f0; border-radius:10px;
+          padding:10px 12px; height:230px; overflow-y:auto; }
+  #feed .t { color:#94a3b8; margin-right:6px; }
+  aside textarea { width:100%; font:inherit; font-size:13px; padding:8px; border:1px solid #d1d5db; border-radius:8px; }
+  aside .item { border-top:1px solid var(--line); padding:10px 0; }
   .empty { color:var(--muted); font-size:14px; }
+  .stats { font-size:12px; color:var(--muted); margin-top:6px; }
   #status { font-size:14px; color:var(--muted); }
-  pre { white-space:pre-wrap; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; font-size:13px; }
-  @media (max-width: 1000px) { main { grid-template-columns:1fr; } .board { grid-template-columns:1fr; } }
+  pre { white-space:pre-wrap; font-size:13px; }
+  @media (max-width: 1100px) { main, .top { grid-template-columns:1fr; } .board { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
 <header>
   <h1>SRM Placement Agent</h1>
+  <span class="mode" id="mode"></span>
   <div class="profile" id="profile">Loading profile…</div>
   <div class="spacer"></div>
   <span id="status"></span>
-  <button id="runSamples">Run on sample notices</button>
-  <button class="primary" id="runGmail">Check Gmail now</button>
+  <button id="runSamples">Sample notices</button>
+  <button id="runGmail">Check Gmail</button>
+  <button class="primary" id="sync">Sync Haveloc</button>
 </header>
 <main>
-  <section class="board">
-    <div class="col"><h2>Apply</h2><div id="apply"></div></div>
-    <div class="col"><h2>Needs your call</h2><div id="ask_student"></div></div>
-    <div class="col"><h2>Skipped</h2><div id="skip"></div></div>
+  <section>
+    <div class="top">
+      <div class="panel"><h2>What you need to know today</h2><div id="facts"></div><div class="stats" id="stats"></div></div>
+      <div class="panel"><h2>Do now</h2><div id="donow"></div></div>
+    </div>
+    <div class="board">
+      <div><h2>Fill these</h2><div id="apply"></div></div>
+      <div><h2>Your call</h2><div id="ask_student"></div></div>
+      <div><h2>Skipped</h2><div id="skip"></div></div>
+    </div>
   </section>
   <aside>
-    <h2>Paste a notice</h2>
-    <textarea id="pasteBox" rows="6" placeholder="Copy a notice from Haveloc, college mail or WhatsApp (title first) and paste it here"></textarea>
-    <div class="btns"><button id="pasteBtn" class="primary">Check this notice</button></div>
-    <h2>Waiting for your approval</h2>
-    <div id="pending"></div>
-    <div id="notes"></div>
+    <div class="panel"><h2>Agent at work</h2><div id="feed"></div></div>
+    <div class="panel">
+      <h2>Paste a notice</h2>
+      <textarea id="pasteBox" rows="4" placeholder="Copy a notice from Haveloc, college mail or WhatsApp (title first)"></textarea>
+      <div class="btns"><button id="pasteBtn" class="primary">Check this notice</button></div>
+    </div>
+    <div class="panel">
+      <h2>Add chat messages</h2>
+      <textarea id="chatBox" rows="3" placeholder="Paste group messages, or choose a WhatsApp export below"></textarea>
+      <div class="btns"><input type="file" id="chatFile" accept=".txt"><button id="chatBtn">Add to briefing</button></div>
+    </div>
+    <div class="panel"><h2>Waiting for you</h2><div id="pending"></div><div id="notes"></div></div>
   </aside>
 </main>
 <script>
 const KINDS = {registration_step: "Next step for a drive", competition: "Competition", event: "Event / talk", general: "Information"};
+const TOPIC = {not_received:"mail / link missing", technical_issue:"test problem", retest:"retest", attendance:"attendance",
+               questions_asked:"what was asked", result:"results", form:"form", deadline:"deadline", next_step:"next round"};
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api = async (path, opts) => {
   const r = await fetch(path, opts);
@@ -77,14 +108,31 @@ const api = async (path, opts) => {
   if (!r.ok) throw new Error(body.detail || r.statusText);
   return body;
 };
+const post = (path, data) => api(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data || {})});
 const pay = d => d.ctc_lpa ? `${d.ctc_lpa} LPA` : d.stipend_per_month ? `₹${d.stipend_per_month.toLocaleString("en-IN")}/month` : "pay not stated";
 const when = iso => iso ? new Date(iso).toLocaleString("en-IN", {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"}) : null;
+const say = msg => document.getElementById("status").textContent = msg;
 
 async function loadProfile() {
   const p = await api("/api/profile");
-  const floor = p.floor_lpa ? ` · <b>2X limit:</b> drives ≥ ${p.floor_lpa} LPA` : "";
+  document.getElementById("mode").textContent = p.mode === "ai" ? "AI mode" : "Checked mode";
+  const floor = p.floor_lpa ? ` · <b>2X limit:</b> ≥ ${p.floor_lpa} LPA` : "";
   document.getElementById("profile").innerHTML =
-    `<b>${esc(p.name)}</b> · ${esc(p.branch)} ${p.batch} · CGPA <b>${p.cgpa}</b> · 10th ${p.pct_10th}% · 12th ${p.pct_12th}%${floor}`;
+    `<b>${esc(p.name)}</b> · ${esc(p.branch)} ${p.batch} · CGPA <b>${p.cgpa}</b>${floor}`;
+}
+
+async function loadBriefing() {
+  const b = await api("/api/briefing");
+  document.getElementById("facts").innerHTML = (b.facts || []).length ? b.facts.map(f => `
+    <div class="fact">${esc(f.text)}<span class="chip">${esc(TOPIC[f.topic] || f.topic)}</span>
+      <span class="chip">${f.count} msgs · ${esc(f.sources.join(", "))}</span></div>`).join("")
+    : `<div class="empty">Nothing yet. Sync Haveloc or add chat messages.</div>`;
+  const s = b.stats || {};
+  document.getElementById("stats").textContent = s.messages_read ?
+    `Read ${s.messages_read} messages, dropped ${s.noise_dropped} as noise.` : "";
+  document.getElementById("donow").innerHTML = (b.do_now || []).length ? b.do_now.map(x => `
+    <div class="due"><span>${esc(x.company || "")} – ${esc(x.what)}</span><b>${esc(when(x.due))}</b></div>`).join("")
+    : `<div class="empty">No deadlines in the next 3 days.</div>`;
 }
 
 async function loadBoard() {
@@ -98,76 +146,97 @@ async function loadBoard() {
         <div class="role">${esc(d.role || (d.kind && d.kind !== "new_opportunity" ? d.title : "role not stated") || "")}</div>
         ${d.kind && d.kind !== "new_opportunity" ? `<span class="kind">${esc(KINDS[d.kind] || d.kind)}</span>` : ""}
         <div class="meta"><span class="tag">${esc(pay(d))}</span>
-          ${d.apply_by ? ` · apply by <b>${esc(when(d.apply_by))}</b>` : ""}</div>
+          ${d.apply_by ? ` · by <b>${esc(when(d.apply_by))}</b>` : ""}</div>
+        ${d.recommendation ? `<div class="rec"><span class="by">${d.decided_by === "ai" ? "AI RECOMMENDS" : "AGENT SAYS"}</span>${esc(d.recommendation)}</div>` : ""}
         <ul class="why">
           ${d.reasons.map(r => `<li>${esc(r)}</li>`).join("")}
           ${d.warnings.map(w => `<li class="note">${esc(w)}</li>`).join("")}
         </ul>
-        ${d.gcal ? `<div class="meta"><a href="${esc(d.gcal)}" target="_blank" rel="noopener">Add deadline to Google Calendar</a></div>` : ""}
+        ${v !== "skip" && d.fill_action ? `<div class="btns">
+            <button class="yes" data-fill="${esc(d.fill_action)}">Yes, fill it</button>
+            <button data-skipfill="${esc(d.fill_action)}">Skip</button></div>` : ""}
+        ${d.gcal ? `<div class="meta"><a href="${esc(d.gcal)}" target="_blank" rel="noopener">Add to Google Calendar</a></div>` : ""}
       </div>`).join("") : `<div class="empty">Nothing here.</div>`;
   }
 }
 
 async function loadPending() {
-  const items = await api("/api/pending");
+  const items = (await api("/api/pending")).filter(i => i.kind !== "fill_form");
   document.getElementById("pending").innerHTML = items.length ? items.map(i => `
-    <div class="item">
-      <div class="kind">${i.kind === "fill_form" ? "Registration form" : "Resume for this job"}</div>
-      <div>${esc(i.summary)}</div>
-      <div class="btns">
-        <button class="primary" data-approve="${esc(i.id)}" data-url="${esc(i.payload?.url || "")}">Approve</button>
-        <button data-reject="${esc(i.id)}">Reject</button>
-      </div>
-    </div>`).join("") : `<div class="empty">Nothing waiting.</div>`;
+    <div class="item"><div>${esc(i.summary)}</div>
+      <div class="btns"><button class="primary" data-approve="${esc(i.id)}">Approve</button>
+      <button data-reject="${esc(i.id)}">Reject</button></div></div>`).join("") : `<div class="empty">Nothing waiting.</div>`;
 }
+
+let feedAt = 0;
+async function pollFeed() {
+  try {
+    const lines = await api(`/api/feed?since=${feedAt}`);
+    const box = document.getElementById("feed");
+    for (const l of lines) {
+      box.insertAdjacentHTML("beforeend", `<div><span class="t">${esc(l.ts)}</span>${esc(l.msg)}</div>`);
+      feedAt = l.n + 1;
+      if (/Submitted|Finished|Briefing ready|notices processed/.test(l.msg)) { loadBoard(); loadBriefing(); }
+    }
+    if (lines.length) box.scrollTop = box.scrollHeight;
+  } catch (e) {}
+}
+
+document.querySelector(".board").addEventListener("click", async e => {
+  const id = e.target.dataset.fill || e.target.dataset.skipfill;
+  if (!id) return;
+  e.target.disabled = true;
+  try {
+    if (e.target.dataset.fill) { await post(`/api/fill/${encodeURIComponent(id)}`); say("The agent is filling the form – watch the feed."); }
+    else { await post(`/api/reject/${encodeURIComponent(id)}`); say("Skipped."); loadBoard(); }
+  } catch (err) { say(err.message); }
+});
 
 document.getElementById("pending").addEventListener("click", async e => {
   const id = e.target.dataset.approve || e.target.dataset.reject;
   if (!id) return;
-  e.target.disabled = true;
   try {
-    if (e.target.dataset.approve) {
-      const res = await api(`/api/approve/${encodeURIComponent(id)}`, {method: "POST"});
-      if (res.kind === "fill_form" && e.target.dataset.url) window.open(e.target.dataset.url, "_blank", "noopener");
-      document.getElementById("notes").innerHTML = res.notes ? `<h2>Resume notes</h2><pre>${esc(res.notes)}</pre>` : "";
-    } else {
-      await api(`/api/reject/${encodeURIComponent(id)}`, {method: "POST"});
-    }
-  } catch (err) { alertStatus(err.message); }
+    const res = await post(`/api/${e.target.dataset.approve ? "approve" : "reject"}/${encodeURIComponent(id)}`);
+    document.getElementById("notes").innerHTML = res.notes ? `<h2>Resume notes</h2><pre>${esc(res.notes)}</pre>` : "";
+  } catch (err) { say(err.message); }
   loadPending();
 });
 
-function alertStatus(msg) { document.getElementById("status").textContent = msg; }
-
 async function run(source) {
-  const buttons = document.querySelectorAll("header button");
-  buttons.forEach(b => b.disabled = true);
-  alertStatus(source === "gmail" ? "Checking Gmail…" : "Reading sample notices…");
-  try {
-    const r = await api("/api/run", {method: "POST", headers: {"Content-Type": "application/json"},
-                                     body: JSON.stringify({source})});
-    alertStatus(`${r.processed} notice(s) processed, ${r.new_pending} new action(s) to approve.`);
-  } catch (err) { alertStatus(err.message); }
-  buttons.forEach(b => b.disabled = false);
-  loadBoard(); loadPending();
+  say(source === "gmail" ? "Checking Gmail…" : "Reading sample notices…");
+  try { const r = await post("/api/run", {source}); say(`${r.processed} notice(s) processed.`); }
+  catch (err) { say(err.message); }
+  loadBoard(); loadPending(); loadBriefing();
 }
+document.getElementById("runSamples").onclick = () => run("samples");
+document.getElementById("runGmail").onclick = () => run("gmail");
+document.getElementById("sync").onclick = async () => {
+  try { await post("/api/haveloc/sync"); say("Syncing Haveloc – watch the feed."); } catch (err) { say(err.message); }
+};
 document.getElementById("pasteBtn").onclick = async () => {
   const box = document.getElementById("pasteBox");
   if (!box.value.trim()) return;
-  alertStatus("Reading the notice…");
+  say("Reading the notice…");
   try {
-    const r = await api("/api/paste", {method: "POST", headers: {"Content-Type": "application/json"},
-                                       body: JSON.stringify({text: box.value})});
-    const d = r.decision;
-    alertStatus(`${d.company || "Notice"}: ${d.verdict.replace("_", " ")} – ${d.reasons[0] || ""}`);
+    const d = (await post("/api/paste", {text: box.value})).decision;
+    say(`${d.company || "Notice"}: ${d.recommendation || d.verdict}`);
     box.value = "";
-  } catch (err) { alertStatus(err.message); }
-  loadBoard(); loadPending();
+  } catch (err) { say(err.message); }
+  loadBoard(); loadPending(); loadBriefing();
 };
-document.getElementById("runSamples").onclick = () => run("samples");
-document.getElementById("runGmail").onclick = () => run("gmail");
+document.getElementById("chatBtn").onclick = async () => {
+  const file = document.getElementById("chatFile").files[0];
+  const text = file ? await file.text() : document.getElementById("chatBox").value;
+  if (!text.trim()) return;
+  say("Reading the chat…");
+  try {
+    const r = await post("/api/chats", {name: file ? file.name : "pasted", text});
+    say(`Added ${r.messages} messages.`); document.getElementById("chatBox").value = "";
+  } catch (err) { say(err.message); }
+  loadBriefing();
+};
 
-loadProfile(); loadBoard(); loadPending();
+loadProfile(); loadBriefing(); loadBoard(); loadPending(); pollFeed(); setInterval(pollFeed, 1500);
 </script>
 </body>
 </html>
