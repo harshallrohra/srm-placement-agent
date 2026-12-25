@@ -95,6 +95,30 @@ def _num_in_text(value: Optional[float], text: str) -> bool:
                for c in candidates)
 
 
+PAY_WORDS = {
+    "stipend": r"stipend",
+    "ctc": r"ctc|salary|package|lpa|per annum|compensation",
+}
+
+
+def _pay_near_word(value: Optional[float], text: str, which: str, window: int = 45) -> bool:
+    """A pay figure from the model must sit next to a pay word ('Stipend: 40,000', 'CTC 12 LPA').
+    Stops prize money ('cash prize of ₹2.25 lakhs, ₹40,000 per member') being read as pay."""
+    if value is None:
+        return True
+    for m in re.finditer(r"\d[\d,]*(?:\.\d+)?", text):
+        try:
+            n = float(m.group().replace(",", ""))
+        except ValueError:
+            continue
+        if not any(abs(c - value) < 1e-6 for c in (n, n / 100000, n * 1000, n / 1000)):
+            continue
+        near = text[max(0, m.start() - window): m.end() + window]
+        if re.search(rf"(?i){PAY_WORDS[which]}", near) and not re.search(r"(?i)prize|reward|worth|voucher", near):
+            return True
+    return False
+
+
 def _checked_num(model_value, rules_value, text: str):
     """Rules value wins when the model says nothing or reports a number absent from the text."""
     if model_value is None or not _num_in_text(model_value, text):
@@ -143,12 +167,18 @@ def extract(notice_id: str, text: str, client: Optional[LLMClient] = None, year:
     n.kind = rules.kind
     if rules.posted and m.get("kind") in NOTICE_KINDS:     # portal post: the model is better at the type
         n.kind = m["kind"]
+        # ...except that small models call any contest with PPIs a job: trust clear contest words when no pay is stated
+        if rules.kind == "competition" and n.kind == "new_opportunity" and rules.stipend_per_month is None \
+                and rules.ctc_lpa is None:
+            n.kind = "competition"
     company = m.get("company")
     n.company = company if company and _words_in_text(company, text) else rules.company
     n.role = m.get("role") or rules.role
     n.location = m.get("location") or rules.location
-    n.ctc_lpa = _checked_num(m.get("ctc_lpa"), rules.ctc_lpa, text)
-    n.stipend_per_month = _checked_num(m.get("stipend_per_month"), rules.stipend_per_month, text)
+    ctc, stipend = m.get("ctc_lpa"), m.get("stipend_per_month")
+    n.ctc_lpa = _checked_num(ctc if _pay_near_word(ctc, text, "ctc") else None, rules.ctc_lpa, text)
+    n.stipend_per_month = _checked_num(stipend if _pay_near_word(stipend, text, "stipend") else None,
+                                       rules.stipend_per_month, text)
     try:
         n.job_type = JobType(m.get("job_type", "unknown"))
     except ValueError:

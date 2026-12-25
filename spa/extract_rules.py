@@ -114,13 +114,15 @@ DEADLINE_WORDS = (
     r"deadline for submission|apply by|last date(?: to (?:apply|register))?|deadline(?: to (?:register|apply|fill the form))?"
     r"|register by|registration (?:deadline|end date|closes?)|registrations? close[sd]?(?: on)?"
     r"|registrations continue until|application deadline|(?:google )?form closes|link closes on|open until"
-    r"|on or before|extended till|closes by|(?:closed|close) (?:today )?at")
+    r"|on or before|extended (?:till|until)|(?:will |might |may )?closes? by|(?:closed|close) (?:today )?at"
+    r"|before(?=\s+(?:eod|today|tonight|tomorrow|\d))")
 
 
 def parse_deadline(text: str, default_year: int, posted: Optional[date] = None) -> Optional[datetime]:
     """First phrase like 'Deadline: 06:00 PM - 10.12.2026' or 'Last Date to Apply: 28th December 2026'.
     'Today 2 PM' is resolved against the date the notice was posted."""
-    for m in re.finditer(rf"(?i)\b(?:{DEADLINE_WORDS})\b\s*(?:[:\-–]|is|on|by)?\s*([^\n]+)", text):
+    # lookahead so that 'The deadline has been extended until 30th August' still reaches 'extended until'
+    for m in re.finditer(rf"(?i)(?=\b(?:{DEADLINE_WORDS})\b\s*(?:[:\-–]|is|on|by)?\s*([^\n]+))", text):
         tail = m.group(1)
         d = _parse_date_str(tail, default_year, posted)
         if d:
