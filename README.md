@@ -1,6 +1,11 @@
 # SRM Placement Agent
 
-An agent that reads college placement notices, works out whether a student can and should apply, and then acts: it adds deadlines to the calendar, sets reminders and prepares applications, but anything submitted on the student's behalf waits for their approval.
+An AI agent that makes sure an SRM student never misses a placement step. It reads every notice (Haveloc,
+college mail, pasted WhatsApp messages), tells you what applies to you and what the 2X rule would do, sums up
+what your batch is saying in the drive chats, and when you say "Yes, fill it" it opens the Google Form,
+answers every question from your profile and submits it, while you watch it work in a live feed.
+
+![Dashboard](docs/dashboard.png)
 
 ## The problem
 
@@ -12,7 +17,45 @@ At SRM IST (and most Indian colleges), placement notices arrive through college 
 
 Existing tools mostly forward notices or tell you whether you were shortlisted. None of them understands the rules or takes action for you.
 
-## What the agent does
+## What it does that Haveloc doesn't
+
+- **Follow-up steps.** About a third of real SRM notices aren't jobs; they say "register on the company link by
+  9 AM" or "fill this form by 6 PM". Haveloc posts them as text. The agent turns them into a **Do now** list with
+  deadlines, for the drives you are in.
+- **What your batch is saying.** It reads the Haveloc drive chats (and WhatsApp exports you drop in), throws away
+  the noise ("+1", "same", "anyone?") and shows facts like *"Infosys: many students say the mail hasn't arrived
+  (6 messages). Useful reply: the winter internship is only for a few selected students – no need to worry."*
+  Names, register numbers, phones and emails are stripped first.
+- **2X advice before you apply.** "Accepting 14 LPA means you can only sit for drives paying 28 LPA+ after."
+- **It fills the forms.** Name, register number, college mail, phone, "Are you interested? Yes" – the agent
+  answers from your profile, the model handles the odd question, and it submits. It was tried on a live SRM
+  Google Form in practice mode: it found all 10 questions and filled them correctly (not submitted).
+
+## AI mode and checked mode
+
+`python -m spa web --profile profile.yaml` starts in **AI mode**: the model's reading of each notice is used as
+it comes, the model makes the call ("Fill it: …", "Skip it: …", "Your call: …") and the model answers form
+questions. `--mode checked` is the careful version: every number must be in the notice text and code makes the
+eligibility call. I measured what full trust costs instead of guessing:
+
+| On real SRM notices (38: held-out + fresh) | Checked mode | AI mode (full trust) |
+|---|---|---|
+| Pay figures invented | **0** | 3 (e.g. "12.1 LPA" that no notice said) |
+| Deadlines found / wrong | 17 of 17 / 0 | 17 of 17 / 0 |
+| Every field correct | 31 of 38 | 27 of 38 |
+
+| Decisions on the 6 sample notices | Checked mode | AI mode, llama3.2 (3B) | AI mode, llama3.1 (8B) |
+|---|---|---|---|
+| Right verdict | **6 of 6** | 2 of 6 | **6 of 6** |
+| Right reason given | 6 of 6 | – | 4 of 6 |
+
+The 3B model reads notices well but decides badly: it said "Fill it" to drives the student isn't eligible for,
+even when code handed it the eligibility facts. The 8B model got every verdict right, but skipped two drives for
+the wrong reason (it blamed low pay instead of the batch or CGPA cutoff). So: `--model llama3.1:8b` for AI
+mode if your laptop can run it (on a 2-core cloud machine it took about 4 minutes per notice; an Apple-silicon
+Mac is much faster), otherwise `--mode checked`.
+
+## How it works
 
 ```
 notice (mail / portal text)
@@ -58,6 +101,7 @@ SKIPPED (2)
 
 ```bash
 pip install -r requirements.txt
+python -m playwright install chromium        # the browser the agent fills forms with
 # optional, for the language model:  ollama pull llama3.2  (and keep Ollama running)
 python -m spa run --notices samples/notices --profile profile.example.yaml --now 2026-12-24T12:00
 python -m spa run --notices samples/notices --profile profile.example.yaml --no-llm   # rules only
@@ -69,15 +113,22 @@ Outputs go to `out/`: `digest.txt`, `calendar/*.ics`, `pending_approvals.json`, 
 ### Dashboard
 
 ```bash
-python -m spa web --profile profile.yaml      # then open http://127.0.0.1:8000
+python -m spa haveloc-login                   # once: sign in to Haveloc in the window that opens
+python -m spa web --profile profile.yaml      # then open http://127.0.0.1:8000  (add --mode checked for the careful version)
 ```
 
-Three columns (Apply / Needs your call / Skipped) with the reason for every verdict, Approve and Reject
-buttons for queued actions, "Check Gmail now", a **Paste a notice** box (copy any Haveloc or WhatsApp notice,
-paste it, get a verdict and the deadline in your calendar), and your 2X-rule limit at the top. It runs only on your own
-computer (127.0.0.1) and uses the same agent and approval queue as the command line.
+- **What you need to know today** – facts from your Haveloc drive chats and any WhatsApp export you add
+  (WhatsApp → group → ⋮ → More → Export chat → Without media, then "Add chat messages").
+- **Do now** – deadlines in the next 3 days for drives you are in.
+- **Fill these / Your call / Skipped** – each card has the agent's recommendation and the 2X effect.
+  **Yes, fill it** sends the agent to the form; **Skip** drops it.
+- **Agent at work** – a live feed of every step, e.g. `REGISTER NUMBER → RA23…` while it fills a form.
+- **Sync Haveloc** reads your drive chats and the latest notices through your saved sign-in; **Paste a notice**
+  works for anything else.
 
-![Dashboard](docs/dashboard.png)
+Everything runs on your own computer (127.0.0.1). The agent never types your passwords: forms that need a Google
+sign-in open in the agent's browser once for you to sign in, and links that aren't Google Forms (Workday,
+Unstop) are opened for you to finish.
 
 ### For SRM students: try it in 5 minutes
 
@@ -86,8 +137,8 @@ You need Python 3.10+. Ollama is optional (without it the agent uses rules only)
 ```bash
 git clone https://github.com/harshallrohra/srm-placement-agent && cd srm-placement-agent
 python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp profile.example.yaml profile.yaml                     # put in your batch, branch, CGPA, 10th/12th %
+pip install -r requirements.txt && python -m playwright install chromium
+cp profile.example.yaml profile.yaml                     # your batch, branch, CGPA, 10th/12th %, phone, college mail
 python -m spa web --profile profile.yaml                 # open http://127.0.0.1:8000
 ```
 
@@ -197,6 +248,10 @@ python -m spa.evaluate eval/holdout --model llama3.2  # with your own labelled n
 - [x] Pay must sit next to "stipend"/"CTC" (stops prize money being read as pay)
 - [x] Measure again on a fresh set of notices the code had never seen (19 notices, 25 Dec)
 - [ ] Treat "mark your attendance" posts as a step you must do, not information
+- [x] AI mode: the model decides and writes a "Should I fill this?" recommendation with the 2X effect
+- [x] The agent fills and submits Google Forms (live feed, practice mode, sign-in kept on your laptop)
+- [x] "What you need to know today" from Haveloc drive chats and WhatsApp exports, noise and names removed
+- [ ] AI-mode decisions: 8B model gets 6 of 6 verdicts but 4 of 6 reasons; make the reasons right
 
 ## Related work
 

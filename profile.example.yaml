@@ -12,3 +12,6 @@ offers: []
 skills: [python, sql, git, linux, docker, fastapi]
 # offers:
 #   - {company: Example Corp, ctc_lpa: 6.0, is_mass_recruiter: false, is_tech: true}
+phone: "9000000000"                 # used only to fill forms for you
+college_email: ak1234@srmist.edu.in
+applied: []                         # drives you are in, e.g. [Infosys, Cognizant]; Haveloc sync fills this too

@@ -2,3 +2,4 @@ PyYAML>=6.0
 requests>=2.31
 fastapi>=0.110
 uvicorn>=0.29
+playwright>=1.40
