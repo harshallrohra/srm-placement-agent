@@ -68,7 +68,6 @@
   <span id="status"></span>
   <button id="runSamples">Sample notices</button>
   <button id="runGmail">Check Gmail</button>
-  <button class="primary" id="sync">Sync Haveloc</button>
 </header>
 <main>
   <section>
@@ -91,7 +90,8 @@
     </div>
     <div class="panel">
       <h2>Add chat messages</h2>
-      <textarea id="chatBox" rows="3" placeholder="Paste group messages, or choose a WhatsApp export below"></textarea>
+      <input id="chatDrive" placeholder="Which drive is this chat about? e.g. Infosys (optional)" style="width:100%;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #d1d5db;border-radius:8px;margin-bottom:6px">
+      <textarea id="chatBox" rows="3" placeholder="Haveloc: open the drive chat, select the messages, copy and paste here. WhatsApp: choose an export file below."></textarea>
       <div class="btns"><input type="file" id="chatFile" accept=".txt"><button id="chatBtn">Add to briefing</button></div>
     </div>
     <div class="panel"><h2>Waiting for you</h2><div id="pending"></div><div id="notes"></div></div>
@@ -126,7 +126,7 @@ async function loadBriefing() {
   document.getElementById("facts").innerHTML = (b.facts || []).length ? b.facts.map(f => `
     <div class="fact">${esc(f.text)}<span class="chip">${esc(TOPIC[f.topic] || f.topic)}</span>
       <span class="chip">${f.count} msgs · ${esc(f.sources.join(", "))}</span></div>`).join("")
-    : `<div class="empty">Nothing yet. Sync Haveloc or add chat messages.</div>`;
+    : `<div class="empty">Nothing yet. Paste messages from a Haveloc drive chat or add a WhatsApp export.</div>`;
   const s = b.stats || {};
   document.getElementById("stats").textContent = s.messages_read ?
     `Read ${s.messages_read} messages, dropped ${s.noise_dropped} as noise.` : "";
@@ -210,9 +210,6 @@ async function run(source) {
 }
 document.getElementById("runSamples").onclick = () => run("samples");
 document.getElementById("runGmail").onclick = () => run("gmail");
-document.getElementById("sync").onclick = async () => {
-  try { await post("/api/haveloc/sync"); say("Syncing Haveloc – watch the feed."); } catch (err) { say(err.message); }
-};
 document.getElementById("pasteBtn").onclick = async () => {
   const box = document.getElementById("pasteBox");
   if (!box.value.trim()) return;
@@ -226,7 +223,9 @@ document.getElementById("pasteBtn").onclick = async () => {
 };
 document.getElementById("chatBtn").onclick = async () => {
   const file = document.getElementById("chatFile").files[0];
-  const text = file ? await file.text() : document.getElementById("chatBox").value;
+  const drive = document.getElementById("chatDrive").value.trim();
+  let text = file ? await file.text() : document.getElementById("chatBox").value;
+  if (!file && drive) text = `## ${drive}\n` + text;
   if (!text.trim()) return;
   say("Reading the chat…");
   try {
