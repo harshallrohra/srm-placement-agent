@@ -9,6 +9,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt pytest httpx
+      - run: python -m playwright install --with-deps chromium
       - run: pytest -q
       - name: Demo run on sample notices (rules only)
         run: python -m spa run --notices samples/notices --profile profile.example.yaml --no-llm --now 2026-12-24T12:00
