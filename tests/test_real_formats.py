@@ -135,3 +135,31 @@ def test_model_kind_used_for_portal_posts_but_invented_company_rejected():
 def test_evaluator_on_public_sample():
     rep = evaluate(ROOT / "eval" / "sample")
     assert rep.total == 5 and rep.all_correct == 5 and rep.wrong_dates == 0
+
+
+@pytest.mark.parametrize("line,expected", [
+    ("The deadline has been extended until 30th August, EOD.", datetime(2026, 8, 30, 23, 59)),
+    ("The registration link has been extended until today, 10:00 PM.", datetime(2026, 10, 3, 22, 0)),
+    ("Please verify your details once again before tomorrow at 9:00 AM.", datetime(2026, 10, 4, 9, 0)),
+    ("COMPLETE THE REGISTRATION PROCESS BEFORE EOD TODAY.", datetime(2026, 10, 3, 23, 59)),
+    ("Registrations might close by 25th September.", datetime(2026, 9, 25, 23, 59)),
+    ("Join 5 minutes before the scheduled time.", None),
+])
+def test_more_deadline_phrasings(line, expected):
+    assert parse_deadline(line, 2026, POSTED) == expected
+
+
+def test_prize_money_is_not_read_as_pay():
+    text = ("Smart HMI Innovation Marathon\nPosted: 20/08/2026\n\nWINNING TEAM: CASH PRIZE OF ₹2.25 LAKHS "
+            "(₹40,000 PER MEMBER).\nTop teams may get an internship.\nLINK : https://example.com/f")
+    n = extract("s", text, KindModel({"kind": "new_opportunity", "company": "Smart HMI", "role": None,
+                                      "job_type": "intern", "ctc_lpa": 2.25, "stipend_per_month": 40000}), 2026)
+    assert n.ctc_lpa is None and n.stipend_per_month is None
+    assert n.kind == "competition"          # contest words, no pay: the rules' type stands
+
+
+def test_real_stipend_from_model_is_kept():
+    text = "Lumen is hiring interns\nPosted: 12/11/2026\n\nStipend: INR 45,000 per month\nApply: https://example.com"
+    n = extract("l", text, KindModel({"kind": "new_opportunity", "company": "Lumen", "role": "Intern",
+                                      "job_type": "intern", "stipend_per_month": 45000}), 2026)
+    assert n.stipend_per_month == 45000 and n.kind == "new_opportunity"
