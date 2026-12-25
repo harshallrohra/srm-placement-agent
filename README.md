@@ -133,18 +133,37 @@ I read those 19 while labelling, so it isn't a perfectly blind test; new notices
 
 The old version had no notice type, so that row starts empty. "Model" is llama3.2 (3B) on Ollama, CPU only.
 
+**Fresh test (25 Dec).** After fixing the misses above, I froze the code and labelled 19 more notices
+(9–23 Dec) that it had never seen, before running anything:
+
+| | Rules only | Model + rules |
+|---|---|---|
+| Notice type correct | 21% | 68% |
+| Company correct | 89% | **100%** |
+| Deadlines found | **7 of 7** | **7 of 7** |
+| Wrong deadlines given | 0 | **0** |
+| Pay found (when stated) | 1 of 1 | 1 of 1 |
+| Every field correct | 4 of 19 | 13 of 19 |
+
+Deadlines, companies and pay held up on new data. Notice type is the weak spot: this batch was mostly
+interview schedules and "mark your attendance" posts, and the model calls attendance posts "information"
+instead of a step you must do. That is the next fix, to be checked on another fresh batch.
+
 What this taught me:
 
 - **The rules overfit.** 98% on the notices I tuned on, 47% on held-out ones. Telling a follow-up from a
   new job is a language problem, so the model now picks the type and the rules keep the dates and numbers.
 - **The model still needs checking.** On one competition it read the prize money as a stipend. The number
-  was in the text, so the existing check passed it. Next: the number must sit next to "stipend" or "CTC".
+  was in the text, so the old check passed it. Fixed: a pay figure from the model must now sit next to
+  "stipend" or "CTC", and not next to "prize" or "worth".
 - **Relative deadlines are common.** "Deadline: Today 2 PM" only makes sense with the date the notice was
   posted, so the parser now uses it, and gives no date at all when it doesn't know (0 wrong deadlines).
 - **Held-out data finds crashes.** The first held-out run crashed on a time written as "6 30 pm". Now an
   odd time falls back to end of day.
-- **Deadline recall on new notices is only 5 of 10.** Misses are phrasings like "before EOD today" and
-  "before tomorrow at 9:00 AM". That's the next thing to fix.
+- **Deadline recall on new notices was only 5 of 10.** The misses were phrasings like "before EOD today",
+  "before tomorrow at 9:00 AM" and "extended until 30th August". Fixed: those 19 notices now give 10 of 10
+  deadlines, still with no wrong ones. Because I fixed them by looking at that set, it no longer counts as
+  unseen; the next batch of new notices is the honest test.
 
 The real notices stay off GitHub: they include links the career centre asks students not to share.
 `eval/sample/` has five made-up notices in the same style, so anyone can run the evaluator:
@@ -174,8 +193,10 @@ python -m spa.evaluate eval/holdout --model llama3.2  # with your own labelled n
 - [ ] Shortlist checking in attached Excel files
 - [x] Evaluation on 65 real SRM notices, with a held-out set (see above)
 - [x] Notice types (new job / next step / competition / event / information) and a paste box for Haveloc notices
-- [ ] Fix held-out deadline misses ("before EOD today", "before tomorrow at 9 AM")
-- [ ] Pay must sit next to "stipend"/"CTC" (stops prize money being read as pay)
+- [x] Fix held-out deadline misses ("before EOD today", "before tomorrow at 9 AM", "extended until …")
+- [x] Pay must sit next to "stipend"/"CTC" (stops prize money being read as pay)
+- [x] Measure again on a fresh set of notices the code had never seen (19 notices, 25 Dec)
+- [ ] Treat "mark your attendance" posts as a step you must do, not information
 
 ## Related work
 

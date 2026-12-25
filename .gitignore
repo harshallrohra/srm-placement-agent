@@ -8,3 +8,4 @@ profile.yaml
 eval/real/
 eval/holdout/
 eval/*.tgz
+eval/fresh/
