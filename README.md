@@ -22,7 +22,7 @@ Existing tools mostly forward notices or tell you whether you were shortlisted. 
 - **Follow-up steps.** About a third of real SRM notices aren't jobs; they say "register on the company link by
   9 AM" or "fill this form by 6 PM". Haveloc posts them as text. The agent turns them into a **Do now** list with
   deadlines, for the drives you are in.
-- **What your batch is saying.** It reads the Haveloc drive chats (and WhatsApp exports you drop in), throws away
+- **What your batch is saying.** It reads Haveloc drive-chat messages you paste in (and WhatsApp exports), throws away
   the noise ("+1", "same", "anyone?") and shows facts like *"Infosys: many students say the mail hasn't arrived
   (6 messages). Useful reply: the winter internship is only for a few selected students – no need to worry."*
   Names, register numbers, phones and emails are stripped first.
@@ -113,18 +113,18 @@ Outputs go to `out/`: `digest.txt`, `calendar/*.ics`, `pending_approvals.json`, 
 ### Dashboard
 
 ```bash
-python -m spa haveloc-login                   # once: sign in to Haveloc in the window that opens
 python -m spa web --profile profile.yaml      # then open http://127.0.0.1:8000  (add --mode checked for the careful version)
 ```
 
-- **What you need to know today** – facts from your Haveloc drive chats and any WhatsApp export you add
-  (WhatsApp → group → ⋮ → More → Export chat → Without media, then "Add chat messages").
+- **What you need to know today** – facts from chat messages you add: copy messages from a Haveloc drive chat
+  and paste them (with the drive's name), or add a WhatsApp export
+  (WhatsApp → group → ⋮ → More → Export chat → Without media).
 - **Do now** – deadlines in the next 3 days for drives you are in.
 - **Fill these / Your call / Skipped** – each card has the agent's recommendation and the 2X effect.
   **Yes, fill it** sends the agent to the form; **Skip** drops it.
 - **Agent at work** – a live feed of every step, e.g. `REGISTER NUMBER → RA23…` while it fills a form.
-- **Sync Haveloc** reads your drive chats and the latest notices through your saved sign-in; **Paste a notice**
-  works for anything else.
+- **Paste a notice** for anything from Haveloc, mail or WhatsApp. (Haveloc blocks automated browsers, so the
+  agent doesn't sign in to it; you copy from your own browser.)
 
 Everything runs on your own computer (127.0.0.1). The agent never types your passwords: forms that need a Google
 sign-in open in the agent's browser once for you to sign in, and links that aren't Google Forms (Workday,
