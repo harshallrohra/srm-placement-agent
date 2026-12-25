@@ -70,3 +70,52 @@ def test_paste_a_notice(tmp_path):
     assert r.json()["new_pending"] == 1
     assert c.post("/api/paste", json={"text": "hi"}).status_code == 400
     assert any(x["notice_id"].startswith("pasted_") for x in c.get("/api/decisions").json())
+
+
+def _app(tmp_path, **kw):
+    from fastapi.testclient import TestClient
+    from spa.models import StudentProfile
+    from spa.rules import DEFAULT_POLICY
+    from spa.web import create_app
+    profile = StudentProfile(name="T", register_no="R", email="t@x", batch=2027, branch="CSE",
+                             cgpa=8.8, pct_10th=88, pct_12th=67, applied=["Infosys"])
+    return TestClient(create_app(profile, DEFAULT_POLICY, tmp_path / "out", tmp_path, use_llm=False, **kw))
+
+
+def test_yes_fill_it_runs_the_agent_and_feed_shows_steps(tmp_path):
+    import time
+    from spa.form_filler import FormResult
+    calls = []
+
+    def fake_runner(url, profile, about, answerer, submit, headless, user_data_dir, feed, screenshot_dir):
+        calls.append(url)
+        feed("  NAME → T")
+        return FormResult("submitted", title="ACME form", answers={"NAME": "T"})
+
+    c = _app(tmp_path, form_runner=fake_runner)
+    text = ("ACME - COMPANY REGISTRATION RQD\nYOU HAVE APPLIED AND ELIGIBLE FOR THE ACME COMPANY.\n"
+            "LINK : https://forms.gle/acme\nDEADLINE TO REGISTER : 09:00 AM - 04.10.2099")
+    d = c.post("/api/paste", json={"text": text, "posted": "01/10/2099"}).json()["decision"]
+    assert d["fill_action"] and d["recommendation"]
+    assert c.post(f"/api/fill/{d['fill_action']}").json() == {"started": True}
+    for _ in range(50):
+        msgs = [l["msg"] for l in c.get("/api/feed").json()]
+        if any(m.startswith("Finished") for m in msgs):
+            break
+        time.sleep(0.1)
+    assert calls == ["https://forms.gle/acme"]
+    assert "Finished: submitted" in msgs and "  NAME → T" in msgs
+    assert c.get("/api/pending").json() == []                    # done, so no longer waiting
+    assert c.post("/api/fill/nope").status_code == 404
+
+
+def test_chat_upload_builds_the_briefing(tmp_path):
+    c = _app(tmp_path)
+    export = ("12/12/26, 4:18 pm - A: I haven't received the Infosys mail\n"
+              "12/12/26, 4:19 pm - B: Haven't received the Infosys mail either\n"
+              "12/12/26, 4:20 pm - C: +1\n")
+    r = c.post("/api/chats", json={"name": "WhatsApp Chat - Batch.txt", "text": export}).json()
+    assert r["messages"] == 3 and r["facts"] >= 1
+    b = c.get("/api/briefing").json()
+    assert "Infosys" in b["facts"][0]["text"] and b["facts"][0]["sources"] == ["whatsapp"]
+    assert c.get("/api/profile").json()["mode"] == "ai"
