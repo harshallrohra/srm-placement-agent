@@ -3,9 +3,9 @@
 `sample/` holds five made-up notices written in the same style as real SRM Haveloc posts, with
 labels. CI runs the evaluator on it so the format stays checked.
 
-The real sets are not in this repository: 46 tuning notices and 19 held-out notices copied from
+The real sets are not in this repository: 46 tuning notices, 19 held-out notices and 19 fresh notices copied from
 the SRM Haveloc notice board (Aug–Dec 2026). They contain links the career centre asks students
-not to share, so they stay on my laptop (`eval/real/` and `eval/holdout/` are git-ignored).
+not to share, so they stay on my laptop (`eval/real/`, `eval/holdout/` and `eval/fresh/` are git-ignored).
 Results are in the main README.
 
 Label format (`labels.json`):
