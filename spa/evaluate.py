@@ -87,12 +87,12 @@ class Report:
                 "all_correct": self.all_correct, "misses": self.misses}
 
 
-def evaluate(folder: Path, client: Optional[LLMClient] = None, year: int = 2027) -> Report:
+def evaluate(folder: Path, client: Optional[LLMClient] = None, year: int = 2027, trust: str = "checked") -> Report:
     labels = json.loads((folder / "labels.json").read_text())
     rep = Report()
     for nid, truth in sorted(labels.items()):
         text = (folder / "notices" / f"{nid}.txt").read_text()
-        pred = predicted(extract(nid, text, client, year))
+        pred = predicted(extract(nid, text, client, year, trust=trust))
         ok = compare(pred, truth)
         rep.total += 1
         for f in FIELDS:
@@ -117,6 +117,8 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="spa.evaluate")
     p.add_argument("folder", type=Path)
     p.add_argument("--model", help="Ollama model name; omit for rules only")
+    p.add_argument("--trust", choices=["checked", "full"], default="checked",
+                   help="full: use the model's answers as they come (AI mode)")
     p.add_argument("--show-misses", action="store_true")
     p.add_argument("--json", type=Path, help="write the full report here")
     a = p.parse_args(argv)
@@ -126,8 +128,9 @@ def main(argv=None) -> int:
         if not client.available():
             print("Ollama is not running; start it with `ollama serve`.")
             return 1
-    rep = evaluate(a.folder, client)
-    print(("model + rules (" + a.model + ")" if a.model else "rules only") + "\n" + rep.text())
+    rep = evaluate(a.folder, client, trust=a.trust)
+    label = f"model ({a.model}, {a.trust} trust)" if a.model else "rules only"
+    print(label + "\n" + rep.text())
     if a.show_misses:
         for m in rep.misses:
             print(f"- {m['id']}: {', '.join(m['wrong'])}")

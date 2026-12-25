@@ -58,6 +58,8 @@ def decision_to_dict(d: Decision) -> dict:
         "visit_date": n.visit_date.isoformat() if n.visit_date else None,
         "verdict": d.verdict.value, "reasons": d.reasons, "warnings": d.warnings, "gcal": None,
         "kind": n.kind, "title": n.title, "link": n.apply_url,
+        "recommendation": d.recommendation, "decided_by": d.decided_by, "confidence": d.confidence,
+        "fill_action": next((f"{n.notice_id}:{i}" for i, a in enumerate(d.actions) if a.kind == "fill_form"), None),
     }
     if d.verdict is not Verdict.SKIP and n.apply_by:
         what = n.role or (n.title or "")[:60]
@@ -65,12 +67,20 @@ def decision_to_dict(d: Decision) -> dict:
     return item
 
 
+def pick_decider(llm: Optional[LLMClient], model: str):
+    if llm is None:
+        return None
+    from .ai_decide import OllamaDecider
+    return OllamaDecider(model=model)
+
+
 def run(profile: StudentProfile, policy: dict, files: list[Path], notices_dir: Path, out: Path,
-        llm: Optional[LLMClient] = None, dry_run: bool = False, now: Optional[datetime] = None) -> RunResult:
+        llm: Optional[LLMClient] = None, dry_run: bool = False, now: Optional[datetime] = None,
+        mode: str = "checked", decider=None) -> RunResult:
     out.mkdir(parents=True, exist_ok=True)
     now = now or datetime.now()
     agent = Agent(profile, policy, out, llm=llm, dry_run=dry_run, clock=lambda: now,
-                  executors={"calendar_event": write_ics(out / "calendar")})
+                  executors={"calendar_event": write_ics(out / "calendar")}, mode=mode, decider=decider)
     decisions = [agent.handle(f.stem, f.read_text(errors="ignore")) for f in files]
 
     pending_path, tmp = out / "pending_approvals.json", out / "_new_pending.json"

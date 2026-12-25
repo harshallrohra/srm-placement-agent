@@ -152,8 +152,13 @@ def _datetime(s: Optional[str]) -> Optional[datetime]:
         return datetime(d.year, d.month, d.day, 23, 59) if d else None
 
 
-def extract(notice_id: str, text: str, client: Optional[LLMClient] = None, year: int = 2027) -> Notice:
-    """Best available extraction: model + rule cross-check, or rules alone."""
+def extract(notice_id: str, text: str, client: Optional[LLMClient] = None, year: int = 2027,
+            trust: str = "checked") -> Notice:
+    """Best available extraction.
+
+    trust="checked": the model's values must be backed by the notice text (rules win otherwise).
+    trust="full":    the model's values are used as they come; rules only fill what it left empty.
+    """
     rules = extract_with_rules(notice_id, text, year)
     if client is None:
         return rules
@@ -161,6 +166,8 @@ def extract(notice_id: str, text: str, client: Optional[LLMClient] = None, year:
         m = client.extract(text, year)
     except Exception:            # model down or bad JSON: fall back, never crash the run
         return rules
+    if trust == "full":
+        return _trust_model(notice_id, text, m, rules)
 
     n = Notice(notice_id=notice_id, raw_text=text)
     n.posted, n.title, n.apply_url = rules.posted, rules.title, rules.apply_url
@@ -200,3 +207,33 @@ def extract(notice_id: str, text: str, client: Optional[LLMClient] = None, year:
     n.form_url = rules.form_url
     finish(n)
     return n
+
+
+def _trust_model(notice_id: str, text: str, m: dict, rules: Notice) -> Notice:
+    """Full-trust mode: take the model's answer as it stands."""
+    n = Notice(notice_id=notice_id, raw_text=text)
+    n.posted, n.title, n.apply_url, n.form_url = rules.posted, rules.title, rules.apply_url, rules.form_url
+    n.kind = m.get("kind") if m.get("kind") in NOTICE_KINDS and rules.posted else rules.kind
+    n.company = m.get("company") or rules.company
+    n.role = m.get("role") or rules.role
+    n.location = m.get("location") or rules.location
+    n.ctc_lpa = m.get("ctc_lpa") if m.get("ctc_lpa") is not None else rules.ctc_lpa
+    n.stipend_per_month = m.get("stipend_per_month") if m.get("stipend_per_month") is not None \
+        else rules.stipend_per_month
+    try:
+        n.job_type = JobType(m.get("job_type", "unknown"))
+    except ValueError:
+        n.job_type = rules.job_type
+    n.apply_by = _datetime(m.get("apply_by")) or rules.apply_by
+    n.visit_date = _date(m.get("visit_date")) or rules.visit_date
+    n.is_tech = m.get("is_tech")
+    r = rules.eligibility
+    pick = lambda key, fallback: m.get(key) if m.get(key) is not None else fallback
+    n.eligibility = Eligibility(
+        min_cgpa=pick("min_cgpa", r.min_cgpa), batches=m.get("batches") or r.batches,
+        branches=[b.upper() for b in (m.get("branches") or [])] or r.branches,
+        min_10th_pct=pick("min_10th_pct", r.min_10th_pct), min_12th_pct=pick("min_12th_pct", r.min_12th_pct),
+        backlogs_allowed=pick("backlogs_allowed", r.backlogs_allowed))
+    finish(n)
+    return n
+

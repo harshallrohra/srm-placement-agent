@@ -79,8 +79,9 @@ def cmd_web(args) -> int:
     import uvicorn
     from .web import create_app
     app = create_app(load_profile(args.profile), load_policy(args.policy), args.out,
-                     samples_dir=Path("samples/notices"), use_llm=not args.no_llm)
-    print(f"Dashboard: http://127.0.0.1:{args.port}  (Ctrl+C to stop)")
+                     samples_dir=Path("samples/notices"), use_llm=not args.no_llm, model=args.model,
+                     mode=args.mode, headless_browser=args.headless, ai_briefing=args.ai_briefing)
+    print(f"Dashboard: http://127.0.0.1:{args.port}  ({args.mode} mode, Ctrl+C to stop)")
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 
@@ -131,6 +132,14 @@ def main(argv: list[str] | None = None) -> int:
     web.add_argument("--policy", type=Path, default=None)
     web.add_argument("--port", type=int, default=8000)
     web.add_argument("--no-llm", action="store_true")
+    web.add_argument("--model", default="llama3.2")
+    web.add_argument("--mode", choices=["ai", "checked"], default="ai",
+                     help="ai: the model reads, decides and fills forms; checked: verified, rule-led")
+    web.add_argument("--headless", action="store_true", help="hide the browser while the agent fills forms")
+    web.add_argument("--ai-briefing", action="store_true",
+                     help="let the model rewrite briefing facts (try with a larger model, e.g. --model llama3.1)")
+
+    sub.add_parser("haveloc-login", help="sign in to Haveloc once in the agent's browser")
 
     sub.add_parser("pending", help="list actions waiting for approval")
     for name in ("approve", "reject"):
@@ -145,6 +154,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_web(args)
     if args.cmd == "pending":
         return cmd_pending(args)
+    if args.cmd == "haveloc-login":
+        from .haveloc import login
+        login(Path.home() / ".spa" / "browser")
+        return 0
     return cmd_decide(args, approve=(args.cmd == "approve"))
 
 

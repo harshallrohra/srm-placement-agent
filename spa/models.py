@@ -88,6 +88,9 @@ class StudentProfile:
     active_backlogs: int = 0
     offers: list[Offer] = field(default_factory=list)
     skills: list[str] = field(default_factory=list)
+    phone: str = ""
+    college_email: str = ""
+    applied: list[str] = field(default_factory=list)   # companies whose drives you are in
 
 
 class Verdict(str, Enum):
@@ -113,3 +116,6 @@ class Decision:
     reasons: list[str]
     warnings: list[str]
     actions: list[Action]
+    recommendation: str = ""          # the agent's one-line advice: "Fill it: ..." / "Skip it: ..."
+    decided_by: str = "rules"         # "ai" or "rules"
+    confidence: Optional[float] = None

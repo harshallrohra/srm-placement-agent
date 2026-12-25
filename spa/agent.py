@@ -102,8 +102,11 @@ class Agent:
     def __init__(self, profile: StudentProfile, policy: dict, out_dir: Path,
                  llm: Optional[LLMClient] = None, dry_run: bool = False,
                  clock: Callable[[], datetime] = datetime.now,
-                 executors: Optional[dict] = None):
+                 executors: Optional[dict] = None, mode: str = "checked", decider=None):
+        """mode="ai": the model's reading is trusted fully and the model makes the call (needs llm and decider).
+        mode="checked": model output is verified against the text and rules make the call."""
         self.profile, self.policy, self.llm, self.dry_run, self.clock = profile, policy, llm, dry_run, clock
+        self.mode, self.decider = mode, decider
         self.out = out_dir
         self.out.mkdir(parents=True, exist_ok=True)
         self.audit_path = self.out / "audit.jsonl"
@@ -115,10 +118,20 @@ class Agent:
                                default=str) + "\n")
 
     def handle(self, notice_id: str, text: str) -> Decision:
-        n = extract(notice_id, text, self.llm, year=self.clock().year if self.clock().month < 7 else self.clock().year + 1)
+        year = self.clock().year if self.clock().month < 7 else self.clock().year + 1
+        ai = self.mode == "ai"
+        n = extract(notice_id, text, self.llm, year=year, trust="full" if ai else "checked")
         self._audit("extracted", notice=n.to_dict())
-        d = decide(n, self.profile, self.policy, self.clock())
-        self._audit("decided", notice_id=notice_id, verdict=d.verdict.value, reasons=d.reasons, warnings=d.warnings)
+        if ai:
+            from .ai_decide import decide_with_ai          # imported here: ai_decide builds on this module
+            d = decide_with_ai(n, self.profile, self.policy, self.clock(), self.decider)
+        else:
+            d = decide(n, self.profile, self.policy, self.clock())
+        if not d.recommendation:
+            head = {Verdict.APPLY: "Fill it", Verdict.SKIP: "Skip it", Verdict.ASK_STUDENT: "Your call"}[d.verdict]
+            d.recommendation = f"{head}: {d.reasons[0]}" if d.reasons else head
+        self._audit("decided", notice_id=notice_id, verdict=d.verdict.value, reasons=d.reasons, warnings=d.warnings,
+                    by=d.decided_by, recommendation=d.recommendation)
         for a in d.actions:
             self._run(a, d)
         return d
